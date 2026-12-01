@@ -170,6 +170,8 @@ export ALPHA_RELAY_ADDR BRAVO_RELAY_ADDR COMMANDER_ADDR
 echo "  minted fresh mission keys (host never saw them):"
 echo "    alpha relay=${ALPHA_RELAY_ADDR}  bravo relay=${BRAVO_RELAY_ADDR}  commander=${COMMANDER_ADDR}"
 
+export NODES="node1 node2 node3 node4 node5 node1b node2b node3b node4b node5b shipd shipf shipb devops"
+
 # ── Mint + seal per-node TLS certs (devops = CA) BEFORE the mesh ──────────
 # Each convoy-tls-<node> volume gets ONLY its own <node>.pem + ca.crt; the CA
 # private key stays sealed in the convoy-tls-ca vault. Idempotent.
@@ -242,7 +244,7 @@ for var in REGISTRY_ADDR CONVOY_VERIFIER_ADDR COMMAND_LOG_ADDR; do
 done
 
 # Bring up just ship D's + devops's TLS edges before the deploy, so the deploy-l1 service can reach the Besu RPC through the TLS mesh.
-docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER1/docker-compose.tls.yml -f DEVOPS/docker-compose.devops.yml --profile tls up -d convoy-tls-shipd convoy-tls-devops
+docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER1/poc1/docker-compose.tls.yml -f DEVOPS/docker-compose.devops.yml --profile tls up -d convoy-tls-shipd convoy-tls-devops
 
 if ${already_deployed}; then
     echo "  L1 contracts already deployed at the local.env addresses — skipping."
@@ -282,14 +284,14 @@ seed_sequencer() {   # $1 = alpha | bravo
     local s="$1"
     docker ps --format '{{.Names}}' | grep -q "^convoy-madara-${s}$" && return 0
     echo "  seeding ${s} genesis (--devnet one-shot)..."
-    docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER2/docker-compose.l2.yml --profile seed up -d "madara-${s}-seed"
+    docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER2/poc1/docker-compose.l2.yml --profile seed up -d "madara-${s}-seed"
     local tries=0
     until docker logs "convoy-madara-${s}-seed" 2>&1 | grep -q "computed for #0"; do
         tries=$((tries+1)); [ "$tries" -gt 60 ] && { echo "  ${s} seed TIMEOUT"; docker logs "convoy-madara-${s}-seed" 2>&1 | tail -5; break; }
         sleep 1
     done
     sleep 4
-    docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER2/docker-compose.l2.yml --profile seed rm -sf "madara-${s}-seed"
+    docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER2/poc1/docker-compose.l2.yml --profile seed rm -sf "madara-${s}-seed"
     echo "  ${s} genesis seeded ✓"
 }
 seed_sequencer alpha
@@ -301,12 +303,12 @@ seed_sequencer bravo
 # reading. So bring the two sequencers up ALONE and poll them healthy first
 # (wait_healthy never aborts); by the time the full up runs they're warm and
 # answer /health instantly, so the gate passes cleanly.
-docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER2/docker-compose.l2.yml --profile l2 up -d madara-alpha madara-bravo 2>&1 | tail -3
+docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER2/poc1/docker-compose.l2.yml --profile l2 up -d madara-alpha madara-bravo 2>&1 | tail -3
 wait_healthy "convoy-madara-alpha" "madara-alpha (sequencer)"
 wait_healthy "convoy-madara-bravo" "madara-bravo (sequencer)"
 
 # ── Wave 2: the rest of the L2 stack + the full TLS mesh ──────────────────
-docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER1/docker-compose.tls.yml -f LAYER2/docker-compose.l2.yml -f LAYER2/docker-compose.tls.yml -f PROOF/docker-compose.tls.yml --profile l2 --profile tls up -d 2>&1 | tail -3
+docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER1/poc1/docker-compose.tls.yml -f LAYER2/poc1/docker-compose.l2.yml -f LAYER2/poc1/docker-compose.tls.yml -f PROOF/docker-compose.tls.yml --profile l2 --profile tls up -d 2>&1 | tail -3
 
 wait_healthy "convoy-pathfinder-alpha-1" "pathfinder-alpha-1 (leader archive)"
 wait_healthy "convoy-pathfinder-bravo-1" "pathfinder-bravo-1 (leader archive)"

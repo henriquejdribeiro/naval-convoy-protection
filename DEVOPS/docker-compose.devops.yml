@@ -23,7 +23,7 @@ services:
     container_name: convoy-devops
     user: root                    # needs to read the mounted docker.sock + write the repo
     working_dir: ${HOST_REPO_ROOT}
-    command: ["bash", "DEVOPS/poc1/orchestrate_poc1.sh"]
+    command: ["bash", "${ORCHESTRATE_SCRIPT:-DEVOPS/poc1/orchestrate_poc1.sh}"]
     restart: "no"
     environment:
       HOST_REPO_ROOT: ${HOST_REPO_ROOT}
@@ -86,6 +86,40 @@ services:
           --private-key "$(cat /key/pk)" \
           --broadcast | tee /workspace/deploy-l1.log
         echo "[deploy-l1] L1 contracts deployed; run script4_register-missions.sh after L2 setup"
+    volumes:
+      - ./LAYER1/contracts_solidity:/workspace
+      - convoy-devops-key:/key
+    networks:
+      - convoy-l1
+
+  # ── PoC2 L1 contract deploy — same image/flow as deploy-l1, RoE contracts. ──
+  deploy-roe-l1:
+    image: ghcr.io/foundry-rs/foundry:latest
+    container_name: convoy-deploy-roe-l1
+    profiles: ["deploy-roe"]
+    working_dir: /workspace
+    entrypoint: ["/bin/sh", "-c"]
+    environment:
+      FOUNDRY_PROFILE: default
+      COMMANDER_ADDR:         "${COMMANDER_ADDR}"
+      ROE_RELAY_ADDR:         "${ROE_RELAY_ADDR}"
+      STARK_VERIFIER_ADDR:    "0x959922be3caee4b8cd9a407cc3ac1c251c2007b1"
+      STARKNET_CORE_ADDR_ROE: "${STARKNET_CORE_ADDR_ROE}"
+    command:
+      - |
+        set -e
+        echo "[deploy-roe-l1] installing forge dependencies"
+        mkdir -p lib
+        [ -f lib/forge-std/src/Script.sol ] || git clone --depth 1 --branch v1.9.4 https://github.com/foundry-rs/forge-std lib/forge-std
+        [ -f lib/openzeppelin-contracts/contracts/access/Ownable.sol ] || git clone --depth 1 --branch v5.0.2 https://github.com/OpenZeppelin/openzeppelin-contracts lib/openzeppelin-contracts
+        echo "[deploy-roe-l1] building"
+        forge build
+        echo "[deploy-roe-l1] deploying RoE contracts"
+        forge script script/DeployRoeL1.s.sol \
+          --rpc-url http://ship-d:8545 \
+          --private-key "$(cat /key/pk)" \
+          --broadcast | tee /workspace/deploy-roe-l1.log
+        echo "[deploy-roe-l1] RoE contracts deployed; run script4 after L2 setup"
     volumes:
       - ./LAYER1/contracts_solidity:/workspace
       - convoy-devops-key:/key

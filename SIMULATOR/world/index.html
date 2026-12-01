@@ -143,14 +143,14 @@
     </div>
 
     <div class="poc-group">
-      <div class="poc-label"><span class="poc-n">PoC 2</span>Force Protection · Rules of Engagement<span class="poc-state soon">planned</span></div>
+      <div class="poc-label"><span class="poc-n">PoC 2</span>Force Protection · Rules of Engagement<span class="poc-state ok">preview</span></div>
       <div class="cards">
-        <div class="card disabled" data-mode="demo2">
+        <div class="card" data-href="/poc2/demo/roe3d.html">
           <div class="tag">Demo</div>
-          <h2>Watch the threat neutralised</h2>
+          <h2>Watch the threat get neutralised</h2>
           <p>Detect → track → identify → decide (RoE) → engage → assess: a threat enters the
              escort envelope, the swarm authorises and neutralises it, two verdicts settle on L1.</p>
-          <div class="go soon">▲ Not started</div>
+          <div class="go">▶ Enter the scene</div>
         </div>
         <div class="card disabled" data-mode="play2">
           <div class="tag">Game</div>
@@ -171,16 +171,18 @@
 <script src="js/vendor/Sky.js"></script>
 <script src="js/vendor/GLTFLoader.js"></script>
 <script src="js/world3d.js"></script>
-<script src="js/demo.js"></script>
+<script src="/poc1/demo/js/demo.js"></script>
 <script>
 (function () {
   var menu = document.getElementById('menu');
   window.CONVOY_MODE = null;
   menu.querySelectorAll('.card:not(.disabled)').forEach(function (card) {
     card.addEventListener('click', function () {
-      var mode = card.getAttribute('data-mode');   // 'demo' | 'play'
+      var href = card.getAttribute('data-href');
+      if (href) { window.location.href = href; return; }   // separate scene (PoC2)
+      var mode = card.getAttribute('data-mode');
       window.CONVOY_MODE = mode;
-      document.body.classList.remove('menu-open');  // reveal HUD + selection bar
+      document.body.classList.remove('menu-open');
       menu.classList.add('hidden');
       window.dispatchEvent(new CustomEvent('convoy:mode', { detail: mode }));
       setTimeout(function () { menu.style.display = 'none'; }, 500);

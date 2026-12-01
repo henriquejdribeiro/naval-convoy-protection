@@ -1,0 +1,64 @@
+# =============================================================================
+# PoC2 — L1 TLS edge for the RoE lane. Commander edge (ship-d) + relay edge
+# (ship-f) + the RoE ship-side submitter. Reuses the factory-minted certs
+# convoy-tls-shipd / convoy-tls-shipf (no new cert names). Opt-in via -f + --profile tls.
+# =============================================================================
+services:
+  convoy-tls-shipd:                    # commander edge (RoeRegistry.deploy traffic)
+    image: alpine:3.20
+    container_name: convoy-tls-shipd
+    profiles: ["tls"]
+    entrypoint: ["sh","-c","apk add --no-cache stunnel >/dev/null && exec sh /convoy-tls-entrypoint.sh"]
+    environment:
+      NODE: shipd
+      SERVER_TUNNELS: "8545:ship-d:8545"
+    volumes:
+      - ./LAYER2/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro
+      - convoy-tls-shipd:/tls:ro
+    networks: [convoy-l1]
+    restart: unless-stopped
+
+  convoy-tls-shipf:                    # RoE relay edge (coalition 3) + submitter ingress
+    image: alpine:3.20
+    container_name: convoy-tls-shipf
+    profiles: ["tls"]
+    entrypoint: ["sh","-c","apk add --no-cache stunnel >/dev/null && exec sh /convoy-tls-entrypoint.sh"]
+    environment:
+      NODE: shipf
+      SERVER_TUNNELS: "8545:ship-f:8545 9000:convoy-submitter-roe:9000"
+    volumes:
+      - ./LAYER2/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro
+      - convoy-tls-shipf:/tls:ro
+    networks: [convoy-l1]
+    restart: unless-stopped
+
+  convoy-submitter-roe:                # ship-side submitter — signs with ship-f's relay key
+    image: convoy-prover-api:latest
+    container_name: convoy-submitter-roe
+    profiles: ["tls"]
+    entrypoint: ["/bin/sh","-c","export PRIVATE_KEY=\"$$(cat /key/evm_pk)\"; exec python3 /submit_receiver.py"]
+    volumes:
+      - ./PROOF/submitter/submit_receiver.py:/submit_receiver.py:ro
+      - ship-f-key:/key:ro
+      - submissions-roe:/submissions
+    environment:
+      SWARM: roe
+      URL: http://ship-f:8545
+      CONVOY_VERIFIER_ADDR:           "${ROE_VERIFIER_ADDR}"
+      GPS_STATEMENT_VERIFIER_ADDR:    "0xc6e7DF5E7b4f2A278906862b61205850344D4e7d"
+      MERKLE_STATEMENT_CONTRACT_ADDR: "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9"
+      FRI_STATEMENT_CONTRACT_ADDR:    "0x5FC8d32690cc91D4c39d9d3abcBD16989F875707"
+      MEMORY_PAGE_FACT_REGISTRY_ADDR: "0x0165878A594ca255338adfa4d48449f69242Eb8F"
+    networks: [convoy-l1]
+    restart: unless-stopped
+
+volumes:
+  convoy-tls-shipd: { external: true, name: convoy-tls-shipd }
+  convoy-tls-shipf: { external: true, name: convoy-tls-shipf }
+  ship-f-key:       { external: true, name: convoy-ship-f-key }
+  submissions-roe:  { name: convoy-submissions-roe }
+
+networks:
+  convoy-l1:
+    external: true
+    name: convoy-l1

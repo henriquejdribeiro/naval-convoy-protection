@@ -89,7 +89,7 @@ def _prove_times(run_dir):
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k):
-        super().__init__(*a, directory=WEBAPP_DIR, **k)
+        super().__init__(*a, directory=SIM_DIR, **k)
 
     def _send_json(self, obj):
         body = json.dumps(obj).encode()
@@ -217,7 +217,7 @@ class Server(socketserver.ThreadingTCPServer):
 
 if __name__ == "__main__":
     with Server(("127.0.0.1", PORT), Handler) as httpd:
-        print("SIMULATOR world  -> http://localhost:%d   (serving %s)" % (PORT, WEBAPP_DIR))
+        print("SIMULATOR world  -> http://localhost:%d   (serving %s)" % (PORT, SIM_DIR))
         print("telemetry writes  -> %s%s<drone>%s<drone>_telemetry.json" % (TELEMETRY_DIR, os.sep, os.sep))
         try:
             httpd.serve_forever()

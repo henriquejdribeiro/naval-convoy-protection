@@ -1,0 +1,199 @@
+# =============================================================================
+# PoC2 — RoE force-protection L2 stack (1 swarm, 4 nodes), modeled on PoC1.
+# Data path:  madara-roe (sequencer) → pathfinder-roe (archive) → prover-api-roe.
+# Reuses the convoy-l1 Besu chain + the convoy-prover-api image.
+#   docker compose -f LAYER1/docker-compose.l1.yml -f LAYER2/poc2/docker-compose.l2.yml --profile l2 up -d
+# =============================================================================
+
+x-roe-machine: &roe-machine
+  image: convoy-prover-api:latest
+  entrypoint: ["sleep", "infinity"]
+  environment:
+    STARKNET_RPC:               http://convoy-madara-roe:9944/rpc/v0.8.1
+    STARKNET_ACCOUNT:           /key/account.json
+    STARKNET_KEYSTORE:          /key/keystore.json
+    STARKNET_KEYSTORE_PASSWORD: convoy
+  networks: [convoy-l1]
+  restart: unless-stopped
+
+services:
+  # ── Stone prover (reads L2 via pathfinder-roe at prove-time) ──
+  prover-api-roe:
+    build:
+      context: .
+      dockerfile: PROOF/prover-api/Dockerfile
+    image: convoy-prover-api:latest
+    container_name: convoy-prover-api-roe
+    labels: { dev.dozzle.group: "RoE (leader)" }
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'export PRIVATE_KEY="$$(cat /key/pk)"; exec /app/entrypoint.sh'
+    volumes:
+      - prover-roe-output:/proofs
+      - relay-roe-key:/key
+    environment:
+      STONE_OUTPUT_DIR: /proofs
+      SWARM:            roe
+      GETH_RPC_URL:     http://ship-f:8545        # ship-f = the RoE relay (coalition 3)
+      URL:              http://ship-f:8545
+      VERIFIER_ADDR:    "${ROE_VERIFIER_ADDR}"
+      REGISTRY_ADDR:    "${ROE_REGISTRY_ADDR}"
+      MERKLE_STATEMENT_CONTRACT_ADDR:  "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9"
+      FRI_STATEMENT_CONTRACT_ADDR:     "0x5FC8d32690cc91D4c39d9d3abcBD16989F875707"
+      MEMORY_PAGE_FACT_REGISTRY_ADDR:  "0x0165878A594ca255338adfa4d48449f69242Eb8F"
+      GPS_STATEMENT_VERIFIER_ADDR:     "0xc6e7DF5E7b4f2A278906862b61205850344D4e7d"
+    networks: [convoy-l1]
+    deploy: { resources: { limits: { memory: 12G }, reservations: { memory: 6G } } }
+
+  # ── the 4 swarm node machines ──
+  machine-detector:
+    <<: *roe-machine
+    container_name: convoy-machine-detector
+    labels: { dev.dozzle.group: "RoE detector" }
+    volumes:
+      - node-detector-key:/key
+      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+  machine-leader:
+    <<: *roe-machine
+    container_name: convoy-machine-leader
+    labels: { dev.dozzle.group: "RoE leader" }
+    volumes:
+      - node-leader-key:/key
+      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+  machine-interceptor:
+    <<: *roe-machine
+    container_name: convoy-machine-interceptor
+    labels: { dev.dozzle.group: "RoE interceptor" }
+    volumes:
+      - node-interceptor-key:/key
+      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+  machine-missile:
+    <<: *roe-machine
+    container_name: convoy-machine-missile
+    labels: { dev.dozzle.group: "RoE missile" }
+    volumes:
+      - node-missile-key:/key
+      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+
+  # ── Madara sequencer = the swarm's L2 chain ──
+  madara-roe-seed:
+    image: ghcr.io/madara-alliance/madara:v0.9.1
+    container_name: convoy-madara-roe-seed
+    profiles: ["seed"]
+    depends_on:
+      ship-a: { condition: service_healthy }
+    volumes:
+      - madara-roe-data:/madara_db
+    command: >
+      --name MadaraRoeSeed
+      --devnet
+      --base-path /madara_db
+      --chain-config-override=chain_name=ConvoyRoe,chain_id=convoy_roe,eth_core_contract_address=${STARKNET_CORE_ADDR_ROE},block_time=6s
+      --rpc-external
+      --rpc-cors all
+    networks: [convoy-l1]
+
+  madara-roe:
+    image: ghcr.io/madara-alliance/madara:v0.9.1
+    container_name: convoy-madara-roe
+    profiles: ["l2", "proving"]
+    depends_on:
+      ship-a:      { condition: service_healthy }
+      l1-shim-roe: { condition: service_healthy }
+    labels: { dev.dozzle.group: "RoE (leader)" }
+    volumes:
+      - madara-roe-data:/madara_db
+    command: >
+      --name MadaraRoe
+      --sequencer
+      --preset devnet
+      --base-path /madara_db
+      --chain-config-override=chain_name=ConvoyRoe,chain_id=convoy_roe,eth_core_contract_address=${STARKNET_CORE_ADDR_ROE},block_time=6s
+      --rpc-external
+      --rpc-cors all
+      --feeder-gateway-enable
+      --gateway-enable
+      --gateway-external
+      --gateway-port 8080
+      --gateway-trusted-add-transaction-endpoint
+      --l1-endpoint http://l1-shim-roe:8545
+      --no-transaction-validation
+      --l1-gas-price 1000000000
+      --blob-gas-price 100000
+      --strk-per-eth 1000
+    ports:
+      - "39944:9944"
+      - "38080:8080"
+    networks: [convoy-l1]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9944/health"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 120s
+
+  # ── Pathfinder — archive indexer BETWEEN the sequencer and the prover ──
+  pathfinder-roe:
+    image: eqlabs/pathfinder:v0.21.3
+    container_name: convoy-pathfinder-roe
+    profiles: ["l2", "proving"]
+    labels: { dev.dozzle.group: "RoE (leader)" }
+    depends_on:
+      ship-a:     { condition: service_healthy }
+      madara-roe: { condition: service_healthy }
+    environment:
+      RUST_LOG: info
+    command: >
+      --network custom
+      --chain-id convoy_roe
+      --ethereum.url ws://ship-a:8546
+      --gateway-url http://convoy-madara-roe:8080/gateway
+      --feeder-gateway-url http://convoy-madara-roe:8080/feeder_gateway
+      --storage.state-tries archive
+      --data-directory /usr/share/pathfinder/data
+    volumes:
+      - pathfinder-roe-data:/usr/share/pathfinder/data
+    ports: ["9745:9545"]   # own host port (PoC1 uses 9545/9645)
+    networks: [convoy-l1]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/9545'"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 120s
+
+  # ── L1 RPC shim (finalized→latest tag rewrite for Besu) ──
+  l1-shim-roe:
+    image: python:3.11-slim
+    container_name: convoy-l1-shim-roe
+    profiles: ["l2", "proving"]
+    command: ["python", "/shim.py"]
+    environment: { BESU_UPSTREAM: "http://ship-f:8545" }
+    volumes:
+      - ./LAYER2/l1-shim/shim.py:/shim.py:ro
+    networks: [convoy-l1]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,json; urllib.request.urlopen(urllib.request.Request('http://localhost:8545',data=json.dumps({'jsonrpc':'2.0','id':1,'method':'eth_blockNumber','params':[]}).encode(),headers={'Content-Type':'application/json'}),timeout=5).read()"]
+      interval: 5s
+      timeout: 6s
+      retries: 24
+      start_period: 10s
+
+volumes:
+  prover-roe-output:    { driver: local }
+  relay-roe-key:        { name: convoy-relay-roe-key }
+  madara-roe-data:      { driver: local }
+  pathfinder-roe-data:  { driver: local }
+  node-detector-key:    { name: convoy-node-detector-key }
+  node-leader-key:      { name: convoy-node-leader-key }
+  node-interceptor-key: { name: convoy-node-interceptor-key }
+  node-missile-key:     { name: convoy-node-missile-key }
+
+networks:
+  convoy-l1:
+    external: true
+    name: convoy-l1

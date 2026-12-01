@@ -1,0 +1,46 @@
+# =============================================================================
+# PoC2 — L2 mTLS mesh. One convoy-tls server in front of the swarm sequencer
+# (convoy-madara-roe); one client sidecar per node machine dials it. Certs are
+# factory-minted per name (add them to DEVOPS/factory/{gen,make}-certs.sh NODES).
+# Opt-in:  -f LAYER2/docker-compose.poc2.yml -f LAYER2/docker-compose.poc2-tls.yml --profile l2 --profile tls
+# =============================================================================
+x-convoy-tls: &convoy-tls
+  image: alpine:3.20
+  profiles: ["tls"]
+  entrypoint: ["sh","-c","apk add --no-cache stunnel >/dev/null && exec sh /convoy-tls-entrypoint.sh"]
+  networks: [convoy-l1]
+  restart: unless-stopped
+
+services:
+  # ---------- server: fronts the swarm sequencer ----------
+  convoy-tls-roeseq: { <<: *convoy-tls, container_name: convoy-tls-roeseq,
+    environment: { NODE: roeseq,
+      SERVER_TUNNELS: "9444:convoy-madara-roe:9944 8443:convoy-madara-roe:8080" },
+    volumes: ["./LAYER2/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-roeseq:/tls:ro"] }
+
+  # ---------- clients: one per node machine (dial the sequencer over TLS) ----------
+  convoy-tls-det: { <<: *convoy-tls, container_name: convoy-tls-det,
+    environment: { NODE: det, CLIENT_TUNNELS: "9944:convoy-tls-roeseq:9444 8080:convoy-tls-roeseq:8443" },
+    volumes: ["./LAYER2/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-det:/tls:ro"] }
+  convoy-tls-led: { <<: *convoy-tls, container_name: convoy-tls-led,
+    environment: { NODE: led, CLIENT_TUNNELS: "9944:convoy-tls-roeseq:9444 8080:convoy-tls-roeseq:8443" },
+    volumes: ["./LAYER2/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-led:/tls:ro"] }
+  convoy-tls-int: { <<: *convoy-tls, container_name: convoy-tls-int,
+    environment: { NODE: int, CLIENT_TUNNELS: "9944:convoy-tls-roeseq:9444 8080:convoy-tls-roeseq:8443" },
+    volumes: ["./LAYER2/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-int:/tls:ro"] }
+  convoy-tls-msl: { <<: *convoy-tls, container_name: convoy-tls-msl,
+    environment: { NODE: msl, CLIENT_TUNNELS: "9944:convoy-tls-roeseq:9444 8080:convoy-tls-roeseq:8443" },
+    volumes: ["./LAYER2/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-msl:/tls:ro"] }
+
+  # ---------- app-side overrides: each machine talks to its local TLS client ----------
+  machine-detector:    { environment: { STARKNET_RPC: "http://convoy-tls-det:9944/rpc/v0.8.1" } }
+  machine-leader:      { environment: { STARKNET_RPC: "http://convoy-tls-led:9944/rpc/v0.8.1" } }
+  machine-interceptor: { environment: { STARKNET_RPC: "http://convoy-tls-int:9944/rpc/v0.8.1" } }
+  machine-missile:     { environment: { STARKNET_RPC: "http://convoy-tls-msl:9944/rpc/v0.8.1" } }
+
+volumes:
+  convoy-tls-roeseq: { external: true, name: convoy-tls-roeseq }
+  convoy-tls-det:    { external: true, name: convoy-tls-det }
+  convoy-tls-led:    { external: true, name: convoy-tls-led }
+  convoy-tls-int:    { external: true, name: convoy-tls-int }
+  convoy-tls-msl:    { external: true, name: convoy-tls-msl }

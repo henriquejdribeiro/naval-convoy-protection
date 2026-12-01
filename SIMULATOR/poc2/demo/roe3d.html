@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RoE — Force Protection</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#07121f;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#cbd5e1;}
+  #world{position:fixed;inset:0;}
+  #hud{position:fixed;top:14px;left:16px;z-index:10;font-size:12px;line-height:1.55;background:rgba(6,12,22,.5);border:1px solid #1e3a5f;border-radius:8px;padding:10px 13px;backdrop-filter:blur(4px);user-select:none;pointer-events:none;max-width:320px;}
+  #hud h1{margin:0 0 5px;font-size:12px;letter-spacing:.6px;color:#7dd3fc;text-transform:uppercase;}
+  #hud .roe{margin-top:6px;color:#93a3b8;} #hud .roe b{color:#cbd5e1;font-weight:600;}
+  #hud .legend{margin-top:6px;} #hud .legend span{display:inline-block;margin-right:10px;white-space:nowrap;}
+  #hud .dim{color:#64748b;}
+  #back{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:12;font-size:12px;color:#7dd3fc;text-decoration:none;background:rgba(6,12,22,.6);border:1px solid #1e3a5f;border-radius:7px;padding:6px 12px;}
+  #back:hover{border-color:#38bdf8;}
+  #panel{position:fixed;top:14px;right:16px;width:320px;z-index:11;background:rgba(6,12,22,.72);border:1px solid #1e3a5f;border-radius:12px;padding:16px 18px;backdrop-filter:blur(5px);box-shadow:0 10px 40px rgba(2,8,20,.5);}
+  #panel .ph{display:flex;justify-content:space-between;align-items:center;}
+  #panel .ptag{font-size:10.5px;letter-spacing:1.5px;text-transform:uppercase;color:#38bdf8;font-weight:700;background:rgba(56,189,248,.12);border:1px solid #1e3a5f;border-radius:999px;padding:2px 9px;}
+  #panel .pc{font-size:11px;color:#64748b;}
+  #panel h2{margin:11px 0 7px;font-size:17px;color:#f1f5f9;font-weight:650;line-height:1.25;}
+  #panel #pbody{font-size:12.5px;line-height:1.55;color:#94a3b8;} #panel #pbody b{color:#cbd5e1;}
+  #panel .pverd{margin-top:12px;display:flex;flex-direction:column;gap:6px;}
+  #panel .vb{font-size:11px;font-weight:700;letter-spacing:.6px;text-align:center;padding:7px;border-radius:7px;border:1px solid #27354a;color:#475569;background:rgba(30,41,59,.3);transition:.3s;}
+  #panel .vb.on{color:#06281a;background:#34d399;border-color:#34d399;box-shadow:0 0 14px rgba(52,211,153,.4);}
+  #panel .pnav{margin-top:14px;display:flex;align-items:center;gap:8px;}
+  #panel .pdots{flex:1;display:flex;gap:5px;} #panel .pdots .d{width:7px;height:7px;border-radius:50%;background:#334155;} #panel .pdots .d.on{background:#38bdf8;}
+  #panel button{font:inherit;font-size:12px;color:#cbd5e1;background:#13233a;border:1px solid #1e3a5f;border-radius:7px;padding:6px 11px;cursor:pointer;}
+  #panel button:hover{border-color:#38bdf8;} #panel #pnext{background:#0e7490;border-color:#0891b2;color:#e0f2fe;}
+</style>
+</head>
+<body>
+<div id="world"></div>
+<a id="back" href="/world/">← menu</a>
+<div id="hud">
+  <h1>Force Protection · RoE</h1>
+  <div>L1 = <b>4-node coalition</b> (QBFT, tolerates one loss) — node 3 is the <b>protected asset</b>. L2 = <b>4-node swarm</b> (detector · leader · interceptor · missile), dispatched from the <b>factory</b>.</div>
+  <div class="roe"><b>RoE</b> — inside exclusion radius · closing &gt; 30 kn · no IFF</div>
+  <div class="legend"><span><span style="color:#fbbf24">■</span> factory</span><span><span style="color:#60a5fa">■</span> coalition</span><span><span style="color:#7dd3fc">■</span> asset</span></div>
+  <div class="legend"><span><span style="color:#22c55e">■</span> detector</span><span><span style="color:#a855f7">■</span> leader</span><span><span style="color:#ef4444">■</span> interceptor</span><span><span style="color:#f59e0b">■</span> threat</span></div>
+  <div class="legend"><span><span style="color:#22c55e">◯</span> detector range</span><span><span style="color:#38bdf8">◯</span> exclusion zone</span></div>
+  <div class="dim" style="margin-top:5px;">drag orbit · right-drag pan · scroll zoom</div>
+</div>
+<div id="panel">
+  <div class="ph"><span class="ptag" id="ptag">Mission</span><span class="pc" id="pcount">0 / 5</span></div>
+  <h2 id="ptitle"></h2>
+  <div id="pbody"></div>
+  <div class="pverd"><div class="vb" id="vb-auth">ENGAGE AUTHORISED</div><div class="vb" id="vb-neut">THREAT NEUTRALISED</div></div>
+  <div class="pnav"><span class="pdots" id="pdots"></span><button id="pprev">‹ Back</button><button id="pnext">Next ›</button></div>
+</div>
+<script src="/world/js/vendor/three.min.js"></script>
+<script src="/world/js/vendor/Water.js"></script>
+<script src="/world/js/vendor/Sky.js"></script>
+<script src="/world/js/vendor/GLTFLoader.js"></script>
+<script src="js/roe3d.js"></script>
+</body>
+</html>
