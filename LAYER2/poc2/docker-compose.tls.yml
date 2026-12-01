@@ -16,21 +16,21 @@ services:
   convoy-tls-roeseq: { <<: *convoy-tls, container_name: convoy-tls-roeseq,
     environment: { NODE: roeseq,
       SERVER_TUNNELS: "9444:convoy-madara-roe:9944 8443:convoy-madara-roe:8080" },
-    volumes: ["./LAYER2/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-roeseq:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-roeseq:/tls:ro"] }
 
   # ---------- clients: one per node machine (dial the sequencer over TLS) ----------
   convoy-tls-det: { <<: *convoy-tls, container_name: convoy-tls-det,
     environment: { NODE: det, CLIENT_TUNNELS: "9944:convoy-tls-roeseq:9444 8080:convoy-tls-roeseq:8443" },
-    volumes: ["./LAYER2/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-det:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-det:/tls:ro"] }
   convoy-tls-led: { <<: *convoy-tls, container_name: convoy-tls-led,
     environment: { NODE: led, CLIENT_TUNNELS: "9944:convoy-tls-roeseq:9444 8080:convoy-tls-roeseq:8443" },
-    volumes: ["./LAYER2/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-led:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-led:/tls:ro"] }
   convoy-tls-int: { <<: *convoy-tls, container_name: convoy-tls-int,
     environment: { NODE: int, CLIENT_TUNNELS: "9944:convoy-tls-roeseq:9444 8080:convoy-tls-roeseq:8443" },
-    volumes: ["./LAYER2/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-int:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-int:/tls:ro"] }
   convoy-tls-msl: { <<: *convoy-tls, container_name: convoy-tls-msl,
     environment: { NODE: msl, CLIENT_TUNNELS: "9944:convoy-tls-roeseq:9444 8080:convoy-tls-roeseq:8443" },
-    volumes: ["./LAYER2/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-msl:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-msl:/tls:ro"] }
 
   # ---------- app-side overrides: each machine talks to its local TLS client ----------
   machine-detector:    { environment: { STARKNET_RPC: "http://convoy-tls-det:9944/rpc/v0.8.1" } }

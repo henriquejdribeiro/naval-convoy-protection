@@ -1,0 +1,1 @@
+{"version":1,"contracts":[{"id":"q8iqijff98nt0","package_name":"convoy_protocol","contract_name":"ConvoyProtocol","module_path":"convoy_protocol::ConvoyProtocol","artifacts":{"sierra":"convoy_protocol_ConvoyProtocol.contract_class.json","casm":"convoy_protocol_ConvoyProtocol.compiled_contract_class.json"}}]}

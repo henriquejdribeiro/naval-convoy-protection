@@ -25,7 +25,7 @@
 #   - L1 chain up + L1 contracts deployed (docker compose ... deploy-l1)
 #   - L2 chains up + convoy_protocol deployed (scripts/deploy-l2.sh)
 #   - 5 OZ drone accounts per swarm (scripts/generate-drone-accounts.sh)
-#   - LAYER1/deployments/local.env populated with Registry address (or set
+#   - LAYER1/poc1/deployments/local.env populated with Registry address (or set
 #     REGISTRY_ADDR env var explicitly)
 # =============================================================================
 
@@ -56,16 +56,16 @@ L1_RPC="${L1_RPC:-http://convoy-tls-devops:18545}"   # → TLS → convoy-tls-sh
 # telemetry cells_ts fall outside the time window and fail the time predicate.
 TS_START="${TS_START:-$(date +%s)}"
 
-# Resolve contract addresses — env vars win, else LAYER1/deployments/local.env, else fail.
+# Resolve contract addresses — env vars win, else LAYER1/poc1/deployments/local.env, else fail.
 REGISTRY_ADDR="${REGISTRY_ADDR:-}"
-if [ -f "${REPO_ROOT}/LAYER1/deployments/local.env" ]; then
-    [ -z "${REGISTRY_ADDR}" ] && REGISTRY_ADDR=$(grep -E "^export REGISTRY_ADDR="        ${REPO_ROOT}/LAYER1/deployments/local.env | cut -d= -f2 | tr -d ' ')
+if [ -f "${REPO_ROOT}/LAYER1/poc1/deployments/local.env" ]; then
+    [ -z "${REGISTRY_ADDR}" ] && REGISTRY_ADDR=$(grep -E "^export REGISTRY_ADDR="        ${REPO_ROOT}/LAYER1/poc1/deployments/local.env | cut -d= -f2 | tr -d ' ')
 fi
 [ -z "${REGISTRY_ADDR}" ] && { echo "[register] REGISTRY_ADDR missing"; exit 1; }
 
 CONVOY_VERIFIER_ADDR="${CONVOY_VERIFIER_ADDR:-}"
-if [ -f "${REPO_ROOT}/LAYER1/deployments/local.env" ]; then
-    [ -z "${CONVOY_VERIFIER_ADDR}" ] && CONVOY_VERIFIER_ADDR=$(grep -E "^export CONVOY_VERIFIER_ADDR=" "${REPO_ROOT}/LAYER1/deployments/local.env" | cut -d= -f2 | tr -d ' ')
+if [ -f "${REPO_ROOT}/LAYER1/poc1/deployments/local.env" ]; then
+    [ -z "${CONVOY_VERIFIER_ADDR}" ] && CONVOY_VERIFIER_ADDR=$(grep -E "^export CONVOY_VERIFIER_ADDR=" "${REPO_ROOT}/LAYER1/poc1/deployments/local.env" | cut -d= -f2 | tr -d ' ')
 fi
 [ -z "${CONVOY_VERIFIER_ADDR}" ] && { echo "[register] CONVOY_VERIFIER_ADDR missing"; exit 1; }
 
@@ -99,7 +99,7 @@ SHARED_TIME_WINDOW=360
 CAST() {
     MSYS_NO_PATHCONV=1 docker run --rm --network convoy-l1 \
         --entrypoint cast \
-        -v "${REPO_ROOT}/LAYER1/contracts_solidity:/workspace" -w /workspace \
+        -v "${REPO_ROOT}/LAYER1/poc1/contracts_solidity:/workspace" -w /workspace \
         ghcr.io/foundry-rs/foundry:latest \
         "$@"
 }
@@ -132,7 +132,7 @@ ensure_ship_key() {
 CAST_SHIP() {
     local keyvol="$1"; shift
     MSYS_NO_PATHCONV=1 docker run --rm --network convoy-l1 \
-        -v "${REPO_ROOT}/LAYER1/contracts_solidity:/workspace" -w /workspace \
+        -v "${REPO_ROOT}/LAYER1/poc1/contracts_solidity:/workspace" -w /workspace \
         -v "${keyvol}:/key" \
         --entrypoint sh \
         ghcr.io/foundry-rs/foundry:latest \

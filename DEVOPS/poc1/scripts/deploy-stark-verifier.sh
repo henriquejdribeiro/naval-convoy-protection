@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploys the real StarkWare 2023_9 (7-builtin "starknet") GPS verifier suite
 # on the local Besu chain, from the byte-identical mainnet bytecode + solc-0.6.12
-# creation code vendored under contracts/starkware-verifier/.
+# creation code vendored under contracts/contracts_solidity/starkware-verifier/.
 # Writes the resulting addresses to SIMULATOR/poc1/demo/.tmp-l1/stark-verifier.env (no fork needed).
 set -euo pipefail
 cd "${HOST_REPO_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)}" || exit 1   # repo root (inside convoy-devops)
@@ -9,7 +9,7 @@ cd "${HOST_REPO_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)}" || exit 1   # re
 BESU=${L1_RPC:-http://convoy-tls-devops:18545}
 PK=${DEPLOYER_PK:-0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80}
 NET=${DOCKER_NET:-convoy-l1}
-DIR=LAYER1/contracts_solidity/starkware-verifier
+DIR=LAYER1/vendor/contracts_solidity/starkware-verifier
 OUT=SIMULATOR/poc1/demo/.tmp-l1/stark-verifier.env
 FOUNDRY=ghcr.io/foundry-rs/foundry:latest
 INIT_PREFIX=0x600b5981380380925939f3   # minimal "return the trailing runtime" deployer

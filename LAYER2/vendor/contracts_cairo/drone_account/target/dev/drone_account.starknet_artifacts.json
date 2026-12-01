@@ -1,0 +1,1 @@
+{"version":1,"contracts":[{"id":"s3o39ad0s1ccs","package_name":"openzeppelin","contract_name":"AccountUpgradeable","module_path":"openzeppelin::presets::account::AccountUpgradeable","artifacts":{"sierra":"drone_account_AccountUpgradeable.contract_class.json","casm":null}}]}

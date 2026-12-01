@@ -181,7 +181,7 @@ services:
   prover-api-alpha:
     build:
       context: .
-      dockerfile: PROOF/prover-api/Dockerfile
+      dockerfile: PROOF/poc1/prover-api/Dockerfile
     image: convoy-prover-api:latest
     container_name: convoy-prover-api-alpha
     labels: { dev.dozzle.group: "Alpha 1 (leader)" }
@@ -225,70 +225,70 @@ services:
     labels: { dev.dozzle.group: "Alpha 1 (drone)" }
     volumes:
       - drone-alpha-1-key:/key
-      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+      - ./PROOF/poc1/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
   machine-alpha-2:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-2
     labels: { dev.dozzle.group: "Alpha 2 (drone)" }
     volumes:
       - drone-alpha-2-key:/key
-      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+      - ./PROOF/poc1/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
   machine-alpha-3:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-3
     labels: { dev.dozzle.group: "Alpha 3 (drone)" }
     volumes:
       - drone-alpha-3-key:/key
-      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+      - ./PROOF/poc1/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
   machine-alpha-4:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-4
     labels: { dev.dozzle.group: "Alpha 4 (drone)" }
     volumes:
       - drone-alpha-4-key:/key
-      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+      - ./PROOF/poc1/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
   machine-alpha-5:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-5
     labels: { dev.dozzle.group: "Alpha 5 (drone)" }
     volumes:
       - drone-alpha-5-key:/key
-      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+      - ./PROOF/poc1/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
   machine-bravo-1:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-1
     labels: { dev.dozzle.group: "Bravo 1 (drone)" }
     volumes:
       - drone-bravo-1-key:/key
-      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+      - ./PROOF/poc1/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
   machine-bravo-2:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-2
     labels: { dev.dozzle.group: "Bravo 2 (drone)" }
     volumes:
       - drone-bravo-2-key:/key
-      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+      - ./PROOF/poc1/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
   machine-bravo-3:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-3
     labels: { dev.dozzle.group: "Bravo 3 (drone)" }
     volumes:
       - drone-bravo-3-key:/key
-      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+      - ./PROOF/poc1/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
   machine-bravo-4:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-4
     labels: { dev.dozzle.group: "Bravo 4 (drone)" }
     volumes:
       - drone-bravo-4-key:/key
-      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+      - ./PROOF/poc1/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
   machine-bravo-5:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-5
     labels: { dev.dozzle.group: "Bravo 5 (drone)" }
     volumes:
       - drone-bravo-5-key:/key
-      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+      - ./PROOF/poc1/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
 
   prover-api-bravo:
     image: convoy-prover-api:latest        # built once via prover-api-alpha
@@ -717,7 +717,7 @@ services:
     command: ["python", "/shim.py"]
     environment: { BESU_UPSTREAM: "http://ship-f:8545" }   # alpha relay (plaintext base)
     volumes:
-      - ./LAYER2/l1-shim/shim.py:/shim.py:ro
+      - ./LAYER2/vendor/l1-shim/shim.py:/shim.py:ro
     networks: [convoy-l1]
     restart: unless-stopped
     healthcheck:
@@ -734,7 +734,7 @@ services:
     command: ["python", "/shim.py"]
     environment: { BESU_UPSTREAM: "http://ship-b:8545" }   # bravo relay (plaintext base)
     volumes:
-      - ./LAYER2/l1-shim/shim.py:/shim.py:ro
+      - ./LAYER2/vendor/l1-shim/shim.py:/shim.py:ro
     networks: [convoy-l1]
     restart: unless-stopped
     healthcheck:

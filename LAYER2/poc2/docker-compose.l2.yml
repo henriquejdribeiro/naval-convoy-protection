@@ -21,7 +21,7 @@ services:
   prover-api-roe:
     build:
       context: .
-      dockerfile: PROOF/prover-api/Dockerfile
+      dockerfile: PROOF/poc2/prover-api/Dockerfile
     image: convoy-prover-api:latest
     container_name: convoy-prover-api-roe
     labels: { dev.dozzle.group: "RoE (leader)" }
@@ -53,28 +53,28 @@ services:
     labels: { dev.dozzle.group: "RoE detector" }
     volumes:
       - node-detector-key:/key
-      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+      - ./PROOF/poc2/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
   machine-leader:
     <<: *roe-machine
     container_name: convoy-machine-leader
     labels: { dev.dozzle.group: "RoE leader" }
     volumes:
       - node-leader-key:/key
-      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+      - ./PROOF/poc2/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
   machine-interceptor:
     <<: *roe-machine
     container_name: convoy-machine-interceptor
     labels: { dev.dozzle.group: "RoE interceptor" }
     volumes:
       - node-interceptor-key:/key
-      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+      - ./PROOF/poc2/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
   machine-missile:
     <<: *roe-machine
     container_name: convoy-machine-missile
     labels: { dev.dozzle.group: "RoE missile" }
     volumes:
       - node-missile-key:/key
-      - ./PROOF/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
+      - ./PROOF/poc2/prover-api/sign_telemetry.py:/app/sign_telemetry.py:ro
 
   # ── Madara sequencer = the swarm's L2 chain ──
   madara-roe-seed:
@@ -173,7 +173,7 @@ services:
     command: ["python", "/shim.py"]
     environment: { BESU_UPSTREAM: "http://ship-f:8545" }
     volumes:
-      - ./LAYER2/l1-shim/shim.py:/shim.py:ro
+      - ./LAYER2/vendor/l1-shim/shim.py:/shim.py:ro
     networks: [convoy-l1]
     restart: unless-stopped
     healthcheck:

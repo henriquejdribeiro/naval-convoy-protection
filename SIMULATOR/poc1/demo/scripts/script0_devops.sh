@@ -27,7 +27,7 @@ case "${REPO_ROOT}" in
   /[a-z]/*) HOST_REPO_ROOT="/run/desktop/mnt/host${REPO_ROOT}" ;;  # /c/Users/... → /run/desktop/mnt/host/c/Users/...
   *)        HOST_REPO_ROOT="${REPO_ROOT}" ;;
 esac
-printf 'HOST_REPO_ROOT=%s\n' "${HOST_REPO_ROOT}" > DEVOPS/.env
+printf 'HOST_REPO_ROOT=%s\n' "${HOST_REPO_ROOT}" > DEVOPS/poc1/.env
 
 # The pipeline (run inside convoy-devops) launches sibling containers from the
 # convoy-cairo-builder image (starkli/scarb) — it must already be built on the host.
@@ -36,7 +36,7 @@ docker image inspect convoy-cairo-builder:latest >/dev/null 2>&1 \
 
 echo "[devops] building + starting convoy-devops  (HOST_REPO_ROOT=${HOST_REPO_ROOT})"
 echo "[devops] first build downloads the static Docker CLI (~70 MB); later runs use the cache."
-docker compose --env-file DEVOPS/.env --project-directory . -f DEVOPS/docker-compose.devops.yml up -d --build --remove-orphans
+docker compose --env-file DEVOPS/poc1/.env --project-directory . -f DEVOPS/poc1/docker-compose.devops.yml up -d --build --remove-orphans
 
 echo "[devops] following the run — Ctrl+C only stops watching; the run keeps going inside the container:"
 echo

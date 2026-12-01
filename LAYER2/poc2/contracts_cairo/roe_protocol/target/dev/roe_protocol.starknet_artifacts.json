@@ -1,0 +1,1 @@
+{"version":1,"contracts":[{"id":"63mqpndpnt3ea","package_name":"roe_protocol","contract_name":"ROEProtocol","module_path":"roe_protocol::ROEProtocol","artifacts":{"sierra":"roe_protocol_ROEProtocol.contract_class.json","casm":"roe_protocol_ROEProtocol.compiled_contract_class.json"}}]}

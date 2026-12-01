@@ -13,7 +13,7 @@ services:
       NODE: shipd
       SERVER_TUNNELS: "8545:ship-d:8545"
     volumes:
-      - ./LAYER2/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro
+      - ./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro
       - convoy-tls-shipd:/tls:ro
     networks: [convoy-l1]
     restart: unless-stopped
@@ -27,7 +27,7 @@ services:
       NODE: shipf
       SERVER_TUNNELS: "8545:ship-f:8545 9000:convoy-submitter-roe:9000"
     volumes:
-      - ./LAYER2/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro
+      - ./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro
       - convoy-tls-shipf:/tls:ro
     networks: [convoy-l1]
     restart: unless-stopped
@@ -38,7 +38,7 @@ services:
     profiles: ["tls"]
     entrypoint: ["/bin/sh","-c","export PRIVATE_KEY=\"$$(cat /key/evm_pk)\"; exec python3 /submit_receiver.py"]
     volumes:
-      - ./PROOF/submitter/submit_receiver.py:/submit_receiver.py:ro
+      - ./PROOF/poc2/submitter/submit_receiver.py:/submit_receiver.py:ro
       - ship-f-key:/key:ro
       - submissions-roe:/submissions
     environment:

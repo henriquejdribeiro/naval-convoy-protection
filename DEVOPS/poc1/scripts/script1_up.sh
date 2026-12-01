@@ -7,7 +7,7 @@
 #   [1/4] L1 chain          6 Hyperledger Besu ships (PoA) + wire-mesh
 #   [2/4] L1 contracts      Registry, Verifier, CommandLog
 #                           (deterministic anvil-style addresses on a fresh
-#                            chain — match LAYER1/deployments/local.env)
+#                            chain — match LAYER1/poc1/deployments/local.env)
 #   [3/4] L2 stack          10 Madara nodes (1 sequencer + 4 --full followers
 #                           per swarm) + 2 leader pathfinders + 2 prover APIs
 #   [4/4] Debugger          Dozzle log viewer at http://localhost:8888,
@@ -96,7 +96,7 @@ ensure_node_key convoy-ship-f-node "0x2ba0265b8f32b99779b2a54b594bc18dc2d8891f59
 
 echo "  [1/4] L1 chain — 6 Besu QBFT validators (ships A–F)"
 echo "═══════════════════════════════════════════════════════════════"
-docker compose --project-directory . -f LAYER1/docker-compose.l1.yml up -d 2>&1 | tail -3
+docker compose --project-directory . -f LAYER1/poc1/docker-compose.l1.yml up -d 2>&1 | tail -3
 wait_besu
 
 echo
@@ -108,7 +108,7 @@ echo "════════════════════════�
 # skip the deploy. Otherwise a re-run with old chain state would deploy
 # fresh contracts at SHIFTED addresses (deployer nonce drift), and every
 # downstream script reading local.env would point at the wrong contracts.
-. LAYER1/deployments/local.env
+. LAYER1/poc1/deployments/local.env
 
 # ── Owner key custody: import anvil[0] into ship A's volume (L1 command node) ──
 # The owner/deployer key deploys + owns the L1 contracts. It lives ONLY in ship
@@ -176,7 +176,7 @@ export NODES="node1 node2 node3 node4 node5 node1b node2b node3b node4b node5b s
 # Each convoy-tls-<node> volume gets ONLY its own <node>.pem + ca.crt; the CA
 # private key stays sealed in the convoy-tls-ca vault. Idempotent.
 echo "[factory] minting + sealing per-node TLS certs"
-bash "${REPO_ROOT}/DEVOPS/factory/make-certs.sh"
+bash "${REPO_ROOT}/DEVOPS/poc1/factory/make-certs.sh"
 
 # Fund the fresh signers from the owner (genesis-funded; the fresh addrs aren't
 # in genesis alloc). Gas is free here, but bootstrapper setup-base MOVES value
@@ -205,17 +205,17 @@ CORE_ADDR=""
 bootstrap_core() {   # $1=swarm  $2=config file   (signer read from the relay volume)
     local swarm="$1" cfg="$2"
     local keyvol="convoy-relay-${swarm}-key"
-    local out="${REPO_ROOT}/LAYER1/bootstrap/output/addresses-${swarm}.json"
+    local out="${REPO_ROOT}/LAYER1/poc1/bootstrap/output/addresses-${swarm}.json"
     CORE_ADDR=""
     [ -f "${out}" ] && CORE_ADDR=$(grep -oE '"coreContract"[^"]*"0x[0-9a-fA-F]+"' "${out}" | head -1 | grep -oE '0x[0-9a-fA-F]+' || true)
     if core_has_code "${CORE_ADDR}"; then echo "  reusing ${swarm} core ${CORE_ADDR}"; return 0; fi
     echo "  deploying ${swarm} Starknet core (bootstrapper-v2 setup-base)..."
-    mkdir -p "${REPO_ROOT}/LAYER1/bootstrap/output"; printf '{}' > "${out}"
+    mkdir -p "${REPO_ROOT}/LAYER1/poc1/bootstrap/output"; printf '{}' > "${out}"
     # BASE_LAYER_PRIVATE_KEY read from the relay volume IN-CONTAINER (never on the
     # host CLI / never in ps); then re-exec the image's real entrypoint (tini).
     MSYS_NO_PATHCONV=1 docker run --rm -w /app/build-artifacts \
         -v "${keyvol}:/key" \
-        -v "${REPO_ROOT}/LAYER1/bootstrap:/bootstrap" \
+        -v "${REPO_ROOT}/LAYER1/poc1/bootstrap:/bootstrap" \
         --entrypoint sh \
         ghcr.io/madara-alliance/bootstrapper-v2:nightly-b185bb3 \
         -c 'export BASE_LAYER_PRIVATE_KEY=$(cat /key/pk); exec tini -- bootstrapper-v2 "$@"' sh \
@@ -244,7 +244,7 @@ for var in REGISTRY_ADDR CONVOY_VERIFIER_ADDR COMMAND_LOG_ADDR; do
 done
 
 # Bring up just ship D's + devops's TLS edges before the deploy, so the deploy-l1 service can reach the Besu RPC through the TLS mesh.
-docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER1/poc1/docker-compose.tls.yml -f DEVOPS/docker-compose.devops.yml --profile tls up -d convoy-tls-shipd convoy-tls-devops
+docker compose --project-directory . -f LAYER1/poc1/docker-compose.l1.yml -f LAYER1/poc1/docker-compose.tls.yml -f DEVOPS/poc1/docker-compose.devops.yml --profile tls up -d convoy-tls-shipd convoy-tls-devops
 
 if ${already_deployed}; then
     echo "  L1 contracts already deployed at the local.env addresses — skipping."
@@ -252,7 +252,7 @@ if ${already_deployed}; then
     echo "    Verifier:         ${CONVOY_VERIFIER_ADDR}"
     echo "    CommandLog:       ${COMMAND_LOG_ADDR}"
 else
-   docker compose --project-directory . -f DEVOPS/docker-compose.devops.yml --profile deploy run --rm --no-deps deploy-l1 2>&1 \
+   docker compose --project-directory . -f DEVOPS/poc1/docker-compose.devops.yml --profile deploy run --rm --no-deps deploy-l1 2>&1 \
         | grep -E "deployed at|deploy-l1\]" | head -10
 fi
 
@@ -284,14 +284,14 @@ seed_sequencer() {   # $1 = alpha | bravo
     local s="$1"
     docker ps --format '{{.Names}}' | grep -q "^convoy-madara-${s}$" && return 0
     echo "  seeding ${s} genesis (--devnet one-shot)..."
-    docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER2/poc1/docker-compose.l2.yml --profile seed up -d "madara-${s}-seed"
+    docker compose --project-directory . -f LAYER1/poc1/docker-compose.l1.yml -f LAYER2/poc1/docker-compose.l2.yml --profile seed up -d "madara-${s}-seed"
     local tries=0
     until docker logs "convoy-madara-${s}-seed" 2>&1 | grep -q "computed for #0"; do
         tries=$((tries+1)); [ "$tries" -gt 60 ] && { echo "  ${s} seed TIMEOUT"; docker logs "convoy-madara-${s}-seed" 2>&1 | tail -5; break; }
         sleep 1
     done
     sleep 4
-    docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER2/poc1/docker-compose.l2.yml --profile seed rm -sf "madara-${s}-seed"
+    docker compose --project-directory . -f LAYER1/poc1/docker-compose.l1.yml -f LAYER2/poc1/docker-compose.l2.yml --profile seed rm -sf "madara-${s}-seed"
     echo "  ${s} genesis seeded ✓"
 }
 seed_sequencer alpha
@@ -303,12 +303,12 @@ seed_sequencer bravo
 # reading. So bring the two sequencers up ALONE and poll them healthy first
 # (wait_healthy never aborts); by the time the full up runs they're warm and
 # answer /health instantly, so the gate passes cleanly.
-docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER2/poc1/docker-compose.l2.yml --profile l2 up -d madara-alpha madara-bravo 2>&1 | tail -3
+docker compose --project-directory . -f LAYER1/poc1/docker-compose.l1.yml -f LAYER2/poc1/docker-compose.l2.yml --profile l2 up -d madara-alpha madara-bravo 2>&1 | tail -3
 wait_healthy "convoy-madara-alpha" "madara-alpha (sequencer)"
 wait_healthy "convoy-madara-bravo" "madara-bravo (sequencer)"
 
 # ── Wave 2: the rest of the L2 stack + the full TLS mesh ──────────────────
-docker compose --project-directory . -f LAYER1/docker-compose.l1.yml -f LAYER1/poc1/docker-compose.tls.yml -f LAYER2/poc1/docker-compose.l2.yml -f LAYER2/poc1/docker-compose.tls.yml -f PROOF/docker-compose.tls.yml --profile l2 --profile tls up -d 2>&1 | tail -3
+docker compose --project-directory . -f LAYER1/poc1/docker-compose.l1.yml -f LAYER1/poc1/docker-compose.tls.yml -f LAYER2/poc1/docker-compose.l2.yml -f LAYER2/poc1/docker-compose.tls.yml -f PROOF/poc1/docker-compose.tls.yml --profile l2 --profile tls up -d 2>&1 | tail -3
 
 wait_healthy "convoy-pathfinder-alpha-1" "pathfinder-alpha-1 (leader archive)"
 wait_healthy "convoy-pathfinder-bravo-1" "pathfinder-bravo-1 (leader archive)"

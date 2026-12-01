@@ -1,0 +1,19 @@
+{
+  "addresses": {
+    "coreContract": "0xf8ba24028205c765a11cc8e7c95ff6ad172e1a2f",
+    "ethTokenBridge": "0xfa9912dc40f07c692028c620797db02fd3e881dd",
+    "l1Token": "0x0000000000000000000000000000000000000001",
+    "manager": "0x5a1e1dd1fe801720aa61012c22f61802b751ace6",
+    "registry": "0xdb925a0f75b897c15f63bb1f7804704259ed315e",
+    "tokenBridge": "0xf1aa314353f3a917b721c24406d008825d404f50"
+  },
+  "implementation_addresses": {
+    "baseLayerFactory": "0x38270f536C42017d80783405fc0f1C1c1e052Cc4",
+    "coreContract": "0xD3D73A2027104C239974Ee2F309ff85cE9cFACeD",
+    "ethBridge": "0x3a524cd322AEa540112A83f1bDa68DE7A448f58F",
+    "ethBridgeEIC": "0xABa4Da9Fc3efB3895825B8d9E72dAa2bBe3D3b52",
+    "manager": "0xadbeC0db9da7258Ad130374ef198044e6468c9b6",
+    "multiBridge": "0xC06B8C4c7721977d0d935901772915CBc02d491E",
+    "registry": "0x80e5a3129cD23e83e340f800938dbbb2269de969"
+  }
+}

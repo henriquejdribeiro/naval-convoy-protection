@@ -1,0 +1,10 @@
+# Foundry build artifacts
+out/
+cache/
+broadcast/
+
+# Coverage / debug / logs
+*.dbg.json
+report/
+deploy-l1.log
+deploy-stark.log
