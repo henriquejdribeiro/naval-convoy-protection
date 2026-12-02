@@ -1,146 +1,149 @@
 #!/usr/bin/env bash
 # =============================================================================
-# submit-telemetry.sh — fire `convoy_protocol.submit_telemetry` as one drone.
+# script6 (PoC2) — drive the RoE kill chain on L2 as the 4 swarm nodes.
 #
-# Usage:
-#   ./SIMULATOR/poc1/demo/scripts/script6_submit-telemetry.sh <swarm> <drone_id> <cells.json>
+# Each step is a real L2 transaction fired FROM THAT NODE'S MACHINE/ACCOUNT, so
+# roe_protocol's get_caller_address() identity checks are the on-chain binding:
+#   1. detector    submit_track seq0  (normal contact — tracked, not hostile)
+#   2. detector    submit_track seq1  (now a threat — inside excl, fast, no IFF)
+#   3. leader      classify           (HOSTILE: >=min_tracks held, >=1 hostile)
+#   4. interceptor engage             (commits the missile at the intercept point)
+#   5. detector    assess_bda         (sound kill inside the envelope)
+# After step 5 the contract has engage_authorised=1 AND threat_neutralised=1.
 #
-# Args:
-#   swarm     alpha | bravo
-#   drone_id  1..5
-#   cells.json  JSON file with the per-cell arrays (see format below)
+# The pubkey passed to each call is the node's real STARK pubkey (nodes-roe.env);
+# sig_r/sig_s are on-chain PLACEHOLDERS (0) — roe_protocol records the pubkey but
+# does not verify the signature on-chain. The in-circuit ECDSA signatures (over
+# the final swarm_hash) are produced in the prove step (script7), because they
+# bind values known only after the whole chain has run.
 #
-# cells.json format:
-#   {
-#     "cells_x":         [6, 6, 6, 7, 7, ...],
-#     "cells_y":         [0, 1, 2, 0, 1, ...],
-#     "cells_p_contact": [4500, 5000, 4200, ...],
-#     "cells_ts":        [1700000340, 1700000346, ...]
-#   }
+# Scenario (committed input): SIMULATOR/poc2/demo/scenarios/<name>/killchain.json
+# Its geometry MUST satisfy the RoeSpec registered by script4, or the contract
+# reverts (e.g. classify -> 'no hostile track').
 #
-#   All four arrays MUST have the same length. Sample inputs live in
-#   SIMULATOR/poc1/demo/scenarios/<scenario>/ (produced by SIMULATOR/poc1/demo/scripts/script5_generate-mission.py,
-#   or hand-authored — this is committed input data, not scratch)
-#   when that's rewritten — for now hand-write them or use the example
-#   below).
+# Usage:  script6_submit-telemetry.sh [scenario.json]
 #
-# What happens:
-#   1. Loads the drone's keystore + account file (written by
-#      SIMULATOR/poc1/demo/scripts/script3_generate-drone-accounts.sh into SIMULATOR/poc1/demo/.tmp-l2/drones/<swarm>/<i>/)
-#   2. Reads convoy_protocol address for that swarm from
-#      SIMULATOR/poc1/demo/.tmp-l2/convoy_l2_<swarm>.env
-#   3. Serialises the 4 arrays into starkli calldata
-#   4. Fires `starkli invoke <conv_addr> submit_telemetry mission_id drone_id
-#      <cells_x array> <cells_y array> <cells_p_contact array> <cells_ts array>`
-#      signed with the drone's key.
-#
-# After the tx confirms, the contract has:
-#   - Stored the drone's verdict (SAFE if all 4 predicates passed)
-#   - Recorded n_cells and the fail_reason (if any) under
-#     (mission_id, drone_id)
-#   - Emitted TelemetrySubmitted event
-#   - If this was the 5th drone to land SAFE in the mission, also emitted
-#     send_message_to_l1_syscall → MissionSafe event
+# Prereqs:
+#   - procedure opened on L1 + open bridged to L2 (script4) and CONSUMED by Madara
+#   - 4 node accounts minted into their machines (script3)
 # =============================================================================
-
 set -euo pipefail
 
 REPO_ROOT="${HOST_REPO_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 RPC_VERSION="0.8.1"
 KEYSTORE_PWD="convoy"
 
-# ── Arg parsing ─────────────────────────────────────────────────────────────
-if [ $# -lt 3 ]; then
-    echo "usage: $0 <swarm> <drone_id> <cells.json>" >&2
-    exit 2
-fi
-SWARM="$1"
-DRONE_ID="$2"
-CELLS_JSON="$3"
+SCENARIO="${1:-${REPO_ROOT}/SIMULATOR/poc2/demo/scenarios/default/killchain.json}"
+[ -f "${SCENARIO}" ] || { echo "[roe] missing scenario ${SCENARIO}"; exit 1; }
 
-case "${SWARM}" in alpha|bravo) ;; *) echo "swarm must be alpha|bravo"; exit 2;; esac
-if ! [[ "${DRONE_ID}" =~ ^[1-5]$ ]]; then
-    echo "drone_id must be 1..5" >&2; exit 2
-fi
-[ -f "${CELLS_JSON}" ] || { echo "missing cells file: ${CELLS_JSON}"; exit 2; }
+MADARA_HOST="convoy-madara-roe"
+RPC_URL="${MADARA_RPC_ROE:-http://${MADARA_HOST}:9944/rpc/v${RPC_VERSION}}"   # read-only (views)
 
-MISSION_ID=$( [ "${SWARM}" = "alpha" ] && echo 1 || echo 2 )
-MADARA_HOST="convoy-madara-${SWARM}"
-#RPC_URL="http://${MADARA_HOST}:9944/rpc/v${RPC_VERSION}"
-RPC_VAR="MADARA_RPC_${SWARM^^}"
-RPC_URL=${!RPC_VAR:-http://${MADARA_HOST}:9944/rpc/v${RPC_VERSION}}
-CONV_ENV="${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l2/convoy_l2_${SWARM}.env"
+L2_ENV="${REPO_ROOT}/SIMULATOR/poc2/demo/.tmp-l2/roe_l2.env"
+NODES_ENV="${REPO_ROOT}/SIMULATOR/poc2/demo/.tmp-l2/nodes-roe.env"
+[ -f "${L2_ENV}" ]    || { echo "[roe] missing ${L2_ENV} (run script2)"; exit 1; }
+[ -f "${NODES_ENV}" ] || { echo "[roe] missing ${NODES_ENV} (run script3)"; exit 1; }
 
-MACHINE="convoy-machine-${SWARM}-${DRONE_ID}"
-docker ps --format '{{.Names}}' | grep -qx "${MACHINE}" \
-    || { echo "drone machine ${MACHINE} not running — run up.sh + generate-drone-accounts first"; exit 1; }
-[ -f "${CONV_ENV}" ]                || { echo "missing ${CONV_ENV}"; exit 1; }
+CONV=$(grep -E "^ROE_PROTOCOL_ADDR=" "${L2_ENV}" | cut -d= -f2 | tr -d ' ')
+[ -z "${CONV}" ] && { echo "[roe] no ROE_PROTOCOL_ADDR in ${L2_ENV}"; exit 1; }
 
-UP="${SWARM^^}"
-CONV_ADDR=$(grep "^CONVOY_PROTOCOL_ADDR_${UP}=" "${CONV_ENV}" | cut -d= -f2)
-[ -z "${CONV_ADDR}" ] && { echo "no convoy_protocol address"; exit 1; }
+get_env() { grep -E "^$1=" "${NODES_ENV}" | head -1 | cut -d= -f2 | tr -d ' '; }
+DET_PUB=$(get_env DETECTOR_PUBKEY)
+LED_PUB=$(get_env LEADER_PUBKEY)
+INT_PUB=$(get_env INTERCEPTOR_PUBKEY)
+for v in DET_PUB LED_PUB INT_PUB; do
+    [ -z "${!v}" ] && { echo "[roe] ${v} missing from ${NODES_ENV}"; exit 1; }
+done
 
-# ── Serialise the 4 arrays into starkli's <len> e1 e2 … en format ──────────
-# We hand the JSON to python inside cairo-builder (avoids depending on
-# host-side jq).
-CALLDATA=$(MSYS_NO_PATHCONV=1 docker run --rm -i \
-    -v "${REPO_ROOT}:/work" -w /work \
-    convoy-cairo-builder \
-    python3 - <<EOF
+# ── Parse the scenario into shell vars (python in cairo-builder; no host jq) ──
+eval "$(MSYS_NO_PATHCONV=1 docker run --rm -i -v "${REPO_ROOT}:/work" -w /work \
+    convoy-cairo-builder python3 - "${SCENARIO#${REPO_ROOT}/}" <<'PY'
 import json, sys
-d = json.load(open("${CELLS_JSON}"))
-fields = ["cells_x", "cells_y", "cells_p_contact", "cells_ts"]
-n = len(d[fields[0]])
-for f in fields:
-    assert len(d[f]) == n, f"array length mismatch on {f}: {len(d[f])} vs {n}"
-parts = []
-for f in fields:
-    parts.append(str(n))
-    parts.extend(str(x) for x in d[f])
-print(" ".join(parts))
-EOF
-)
+d = json.load(open(sys.argv[1]))
+t = d["tracks"]; it = d["intercept"]; b = d["bda"]
+print(f'SC_PROC={d["procedure_id"]}')
+print(f'T0_CX={t[0]["cx"]}'); print(f'T0_CY={t[0]["cy"]}'); print(f'T0_CL={t[0]["closing"]}')
+print(f'T0_IFF={t[0]["iff"]}'); print(f'T0_TS={t[0]["ts"]}')
+print(f'T1_CX={t[1]["cx"]}'); print(f'T1_CY={t[1]["cy"]}'); print(f'T1_CL={t[1]["closing"]}')
+print(f'T1_IFF={t[1]["iff"]}'); print(f'T1_TS={t[1]["ts"]}')
+print(f'INT_X={it["x"]}'); print(f'INT_Y={it["y"]}'); print(f'INT_TS={it["ts"]}')
+print(f'BDA_X={b["x"]}'); print(f'BDA_Y={b["y"]}'); print(f'BDA_TS={b["ts"]}')
+PY
+)"
+PROC="${PROCEDURE_ID:-${SC_PROC}}"
 
-# ── Full flight track (home→sweep→home): the honest on-chain record (stored, NOT
-#    proven). Three u32/u32/u64 arrays from the JSON 'path'; empty if the file
-#    predates the path field. Param order matches lib.cairo (…, sig_s, track_*).
-TRACK_CALLDATA=$(MSYS_NO_PATHCONV=1 docker run --rm -i \
-    -v "${REPO_ROOT}:/work" -w /work \
-    convoy-cairo-builder \
-    python3 - <<EOF
-import json
-d = json.load(open("${CELLS_JSON}"))
-path = d.get("path", [])
-tx  = [str(p["lon_e7"]) for p in path]
-ty  = [str(p["lat_e7"]) for p in path]
-tts = [str(p["ts"])     for p in path]
-m = len(tx)
-print(" ".join([str(m)] + tx + [str(m)] + ty + [str(m)] + tts))
-EOF
-)
+CALL() {  # $@ = starkli call args (contract selector args…)
+    MSYS_NO_PATHCONV=1 docker run --rm --network convoy-l1 \
+        -e STARKNET_RPC="${RPC_URL}" convoy-cairo-builder \
+        starkli call "$@" --rpc "${RPC_URL}" 2>&1 | grep -oE '0x[0-9a-fA-F]+' | head -n1
+}
 
-# ── Route-B identity binding: sign IN THE DRONE'S MACHINE (key never leaves) ──
-MACHINE="convoy-machine-${SWARM}-${DRONE_ID}"
-echo "[submit/${SWARM}/${DRONE_ID}] signing telemetry commitment in ${MACHINE}..."
-SIG_TAIL=$(MSYS_NO_PATHCONV=1 docker exec -i "${MACHINE}" \
-    python3 /app/sign_telemetry.py \
-        --cells /dev/stdin \
-        --keystore /key/keystore.json \
-        --password "${KEYSTORE_PWD}" \
-        --emit-calldata < "${CELLS_JSON}")
-[ -z "${SIG_TAIL}" ] && { echo "[submit/${SWARM}/${DRONE_ID}] signing failed (is ${MACHINE} up?)"; exit 1; }
+# ── node-signed invoke: runs IN the node's machine, over its mTLS edge ───────
+NODE_INVOKE() {  # $1=machine  $2=label ; rest = starkli invoke args (contract selector args…)
+    local machine="$1" label="$2"; shift 2
+    docker ps --format '{{.Names}}' | grep -qx "${machine}" \
+        || { echo "[roe] machine ${machine} not running"; return 1; }
+    echo "[roe] ${label}  (${machine})"
+    local attempt out
+    for attempt in 1 2 3 4 5; do
+        if out=$(MSYS_NO_PATHCONV=1 docker exec \
+            -e STARKNET_ACCOUNT=/key/account.json \
+            -e STARKNET_KEYSTORE=/key/keystore.json \
+            -e STARKNET_KEYSTORE_PASSWORD="${KEYSTORE_PWD}" \
+            "${machine}" \
+            starkli invoke "$@" --l1-gas 100000 --watch 2>&1); then
+            echo "${out}" | tail -8
+            return 0
+        fi
+        echo "${out}" | tail -8
+        echo "[roe]   attempt ${attempt} failed — waiting for L2 'latest' to catch up, retrying…"
+        sleep 5
+    done
+    echo "[roe] ${label} FAILED after retries"
+    return 1
+}
 
 echo
-echo "[submit/${SWARM}/${DRONE_ID}] submitting telemetry"
-echo "  mission_id:  ${MISSION_ID}"
-echo "  drone_id:    ${DRONE_ID}"
-echo "  contract:    ${CONV_ADDR}"
-echo "  RPC:         ${RPC_URL}"
-echo "  cells_file:  ${CELLS_JSON}"
-echo
+echo "======================================================================"
+echo "  RoE kill chain — procedure ${PROC} on roe_protocol ${CONV}"
+echo "======================================================================"
 
-MSYS_NO_PATHCONV=1 docker exec "${MACHINE}" \
-    starkli invoke "${CONV_ADDR}" submit_telemetry ${MISSION_ID} ${DRONE_ID} ${CALLDATA} ${SIG_TAIL} ${TRACK_CALLDATA} \
-        --rpc "${RPC_URL}" \
-        --l1-gas 100000 \
-        --watch 2>&1 | tail -10
+# ── Wait for the L1→L2 open to be consumed (detector node_addr becomes set) ──
+echo "[roe] waiting for open_procedure to be consumed on L2…"
+ready=0
+for _ in $(seq 1 40); do
+    det_on_l2=$(CALL "${CONV}" get_node_addr "${PROC}" 1 || true)
+    norm=$(printf '%s' "${det_on_l2#0x}" | sed 's/^0*//')
+    if [ -n "${norm}" ]; then
+        ready=1; echo "[roe]   procedure live (detector @ ${det_on_l2})"; break
+    fi
+    sleep 3
+done
+[ ${ready} -eq 1 ] || { echo "[roe] open_procedure not consumed — is script4 done + Madara L1-syncing?"; exit 1; }
+
+# ── 1 & 2: detector reports two tracks (normal → threat) ─────────────────────
+NODE_INVOKE convoy-machine-detector "1/5 submit_track seq0 (normal contact)" \
+    "${CONV}" submit_track "${PROC}" 0 "${T0_CX}" "${T0_CY}" "${T0_CL}" "${T0_IFF}" "${T0_TS}" "${DET_PUB}" 0 0
+NODE_INVOKE convoy-machine-detector "2/5 submit_track seq1 (threat)" \
+    "${CONV}" submit_track "${PROC}" 1 "${T1_CX}" "${T1_CY}" "${T1_CL}" "${T1_IFF}" "${T1_TS}" "${DET_PUB}" 0 0
+
+# ── 3: leader classifies HOSTILE ─────────────────────────────────────────────
+NODE_INVOKE convoy-machine-leader "3/5 classify (ENGAGE_AUTHORISED)" \
+    "${CONV}" classify "${PROC}" "${LED_PUB}" 0 0
+
+# ── 4: interceptor commits the effector ──────────────────────────────────────
+NODE_INVOKE convoy-machine-interceptor "4/5 engage" \
+    "${CONV}" engage "${PROC}" "${INT_X}" "${INT_Y}" "${INT_TS}" "${INT_PUB}" 0 0
+
+# ── 5: detector assesses BDA (THREAT_NEUTRALISED) ────────────────────────────
+NODE_INVOKE convoy-machine-detector "5/5 assess_bda (THREAT_NEUTRALISED)" \
+    "${CONV}" assess_bda "${PROC}" "${BDA_X}" "${BDA_Y}" "${BDA_TS}"
+
+# ── Verify the on-chain verdicts via views ───────────────────────────────────
+echo
+echo "[roe] kill-chain verdicts on L2:"
+echo "[roe]   n_tracks          = $(CALL "${CONV}" n_tracks "${PROC}")        (expect 0x2)"
+echo "[roe]   hostile_count     = $(CALL "${CONV}" hostile_count "${PROC}")   (expect 0x1)"
+echo "[roe]   engage_authorised = $(CALL "${CONV}" engage_authorised "${PROC}") (expect 0x1)"
+echo "[roe]   threat_neutralised= $(CALL "${CONV}" threat_neutralised "${PROC}")(expect 0x1)"
+echo "[roe] DONE — procedure ${PROC} kill chain complete on L2."

@@ -1,43 +1,31 @@
-//! convoy-submitter — submit a stone-prover STARK proof of
-//! safe_area_verify.cairo to the L1 convoy stack through the full
-//! StarkWare layout-6 verifier pipeline.
+//! convoy-submitter (PoC2 / RoE) — submit a stone-prover STARK proof of
+//! roe_verify.cairo to the L1 RoE stack through the full StarkWare layout-6
+//! verifier pipeline.
 //!
-//! Adapted from stark_evm_adapter's examples/verify_stone_proof.rs;
-//! retains the four-phase submission shape (trace Merkle, FRI, memory
-//! pages, main proof) but re-routes the final call from
-//! GpsStatementVerifier directly to our Verifier.registerSafeProof so
-//! the relay-whitelist + threshold-reassertion + Registry verdict path
-//! runs on top of StarkWare's audited verification math.
+//! Retains the four-phase submission shape (trace Merkle, FRI, memory pages,
+//! main proof) but re-routes the final call to RoeVerifier.registerRoeProof,
+//! so the relay-whitelist + RoE-field + identity + verdict gates + the 13-field
+//! output-hash recompute run on top of StarkWare's audited verification math.
 //!
 //! Environment variables (all required for a real run):
-//!
-//!     URL                                  L1 RPC endpoint (Geth ship A)
-//!     PRIVATE_KEY                          relay-ship key (alpha=ship F, bravo=ship B)
-//!     ANNOTATED_PROOF                      path to evm_proof.json (gen-annotated-proof output)
+//!     URL                                  L1 RPC endpoint
+//!     PRIVATE_KEY                          coalition-3 relay key (ship F)
+//!     ANNOTATED_PROOF                      path to evm_proof.json
 //!     FACT_TOPOLOGIES                      path to fact_topologies.json
-//!     CONVOY_VERIFIER_ADDR                 our Verifier (from DeployL1)
+//!     ROE_VERIFIER_ADDR (or CONVOY_VERIFIER_ADDR)   the RoeVerifier (DeployRoeL1)
 //!     MERKLE_STATEMENT_CONTRACT_ADDR       from DeployStarkVerifier
 //!     FRI_STATEMENT_CONTRACT_ADDR          from DeployStarkVerifier
 //!     MEMORY_PAGE_FACT_REGISTRY_ADDR       from DeployStarkVerifier
+//!     GPS_STATEMENT_VERIFIER_ADDR          from DeployStarkVerifier
 //!
 //! Public-output extraction:
-//!
-//!     The Cairo program safe_area_verify.cairo writes six felts to the
-//!     output segment via serialize_word, in this order:
-//!         [mission_id, drone_id, coverage_permille, max_p_contact,
-//!          elapsed_seconds, commitment]
-//!     This binary parses those from the annotated proof's public memory
-//!     to populate the SafeProofInputs tuple, then derives programHash
-//!     and outputHash by keccak-hashing the appropriate inputs (matching
-//!     the verifier's expected hashing so the on-chain fact hash agrees).
-//!
-//! Build (one-time, ~3–5 min on first build to fetch ethers + dependencies):
-//!
-//!     cd PROOF/submitter
-//!     cargo build --release
-//!
-//! Then invoke from entrypoint.sh after gen-annotated-proof has produced
-//! evm_proof.json and fact_topologies.json.
+//!     roe_verify.cairo writes 13 felts via serialize_word, in this order:
+//!       [procedure_id, swarm_id, asset_x, asset_y, excl_radius, closing_min,
+//!        iff_required, engage_authorised, threat_neutralised,
+//!        detector_pk, leader_pk, interceptor_pk, swarm_hash]
+//!     These populate RoeProofInputs; programHash is the Cairo program-hash
+//!     felt from the bootloader output, outputHash is the GPS memory-pages fact
+//!     (= keccak over the 13 output words, which RoeVerifier 6b recomputes).
 
 use anyhow::{anyhow, bail, Context, Result};
 use ethers::{
@@ -55,36 +43,37 @@ use stark_evm_adapter::{
 };
 use std::{env, fs::read_to_string, str::FromStr, sync::Arc};
 
-// Our convoy Verifier's ABI for `registerSafeProof`. The struct mirrors
-// the SafeProofInputs declared in contracts/src/Verifier.sol; ordering
-// and field names must stay in lockstep with that definition.
+// RoeVerifier.registerRoeProof — struct mirrors RoeProofInputs in RoeVerifier.sol.
+// Field order/names must stay in lockstep with that definition.
 abigen!(
-    ConvoyVerifier,
+    RoeVerifier,
     r#"[
         {
             "type": "function",
-            "name": "registerSwarmProof",
+            "name": "registerRoeProof",
             "stateMutability": "nonpayable",
             "inputs": [
                 {
                     "name": "inputs",
                     "type": "tuple",
-                    "internalType": "struct SwarmProofInputs",
+                    "internalType": "struct RoeProofInputs",
                     "components": [
-                        {"name": "programHash",  "type": "bytes32"},
-                        {"name": "outputHash",   "type": "bytes32"},
-                        {"name": "missionId",    "type": "uint256"},
-                        {"name": "swarmId",      "type": "uint256"},
-                        {"name": "zoneX",        "type": "uint32"},
-                        {"name": "zoneY",        "type": "uint32"},
-                        {"name": "zoneW",        "type": "uint32"},
-                        {"name": "zoneH",        "type": "uint32"},
-                        {"name": "swarmVerdict", "type": "uint8"},
-                        {"name": "swarmHash",    "type": "bytes32"},
-                        {"name": "dronePubkeys", "type": "uint256[5]"},
-                        {"name": "nSteps",       "type": "uint256"},
-                        {"name": "tsStart",      "type": "uint64"},
-                        {"name": "timeWindow",   "type": "uint64"}
+                        {"name": "programHash",       "type": "bytes32"},
+                        {"name": "outputHash",        "type": "bytes32"},
+                        {"name": "procedureId",       "type": "uint256"},
+                        {"name": "swarmId",           "type": "uint256"},
+                        {"name": "assetX",            "type": "uint32"},
+                        {"name": "assetY",            "type": "uint32"},
+                        {"name": "exclRadius",        "type": "uint32"},
+                        {"name": "closingMin",        "type": "uint32"},
+                        {"name": "iffRequired",       "type": "uint8"},
+                        {"name": "engageAuthorised",  "type": "uint8"},
+                        {"name": "threatNeutralised", "type": "uint8"},
+                        {"name": "detectorPk",        "type": "uint256"},
+                        {"name": "leaderPk",          "type": "uint256"},
+                        {"name": "interceptorPk",     "type": "uint256"},
+                        {"name": "swarmHash",         "type": "bytes32"},
+                        {"name": "nSteps",            "type": "uint256"}
                     ]
                 }
             ],
@@ -109,6 +98,17 @@ fn env_address(key: &str) -> Result<Address> {
     Address::from_str(&raw).with_context(|| format!("env var {} not a valid address: {}", key, raw))
 }
 
+/// First of `keys` that is set to a valid address.
+fn env_address_any(keys: &[&str]) -> Result<Address> {
+    for k in keys {
+        if let Ok(raw) = env::var(k) {
+            return Address::from_str(&raw)
+                .with_context(|| format!("env var {} not a valid address: {}", k, raw));
+        }
+    }
+    bail!("none of {:?} set", keys)
+}
+
 fn keccak256(data: &[u8]) -> [u8; 32] {
     use sha3::{Digest, Keccak256};
     let mut hasher = Keccak256::new();
@@ -119,15 +119,9 @@ fn keccak256(data: &[u8]) -> [u8; 32] {
     out
 }
 
-/// Extract the 15 felts safe_area_verify_{alpha,bravo}.cairo write via
-/// serialize_word, in declaration order: (mission_id, swarm_id, zone_x, zone_y,
-/// zone_w, zone_h, swarm_verdict, swarm_hash, pk_1..pk_5, ts_start, time_window),
-/// plus the Cairo program hash (the word just before them).
-fn extract_public_outputs(annotated_proof: &AnnotatedProof) -> Result<([U256; 15], U256)> {
-    // The annotated proof carries the public_input shape Stone emitted;
-    // its memory_segments map names a region called "output" with begin
-    // and stop addresses, and public_memory is a list of (address, value)
-    // pairs covering the entire public memory.
+/// Extract the 13 felts roe_verify.cairo writes via serialize_word, plus the
+/// Cairo program hash (the word just before them in the bootloader output).
+fn extract_public_outputs(annotated_proof: &AnnotatedProof) -> Result<([U256; 13], U256)> {
     let public_input = serde_json::to_value(&annotated_proof.public_input)
         .context("serialize public_input to value")?;
     let segments = public_input
@@ -173,49 +167,23 @@ fn extract_public_outputs(annotated_proof: &AnnotatedProof) -> Result<([U256; 15
 
     // Bootloader-wrapped output: [simpleBootloaderProgramHash,
     // hashedSupportedCairoVerifiers, nTasks, taskOutputSize, cairoProgramHash,
-    // <15 swarm outputs>]. We need the 15 outputs (last 15) and the Cairo
-    // program hash (word just before them).
-    if pairs.len() < 16 {
+    // <13 roe outputs>]. We need the last 13 outputs and the program hash
+    // (word just before them) → at least 14 words total.
+    if pairs.len() < 14 {
         bail!(
-            "expected at least 16 output words (bootloader header + program hash + 15 outputs), got {}: {:?}",
+            "expected at least 14 output words (bootloader header + program hash + 13 outputs), got {}: {:?}",
             pairs.len(),
             pairs
         );
     }
-    let cairo_program_hash = pairs[pairs.len() - 16].1;
-    let values: [U256; 15] = pairs[pairs.len() - 15..]
+    let cairo_program_hash = pairs[pairs.len() - 14].1;
+    let values: [U256; 13] = pairs[pairs.len() - 13..]
         .iter()
         .map(|p| p.1)
         .collect::<Vec<_>>()
         .try_into()
-        .map_err(|_| anyhow!("could not coerce to [U256; 15]"))?;
+        .map_err(|_| anyhow!("could not coerce to [U256; 13]"))?;
     Ok((values, cairo_program_hash))
-}
-
-/// Reconstruct the programHash by keccak-hashing the compact JSON encoding
-/// of the `data` field in the compiled Cairo program. Matches
-/// follows the verifier's fact-hashing exactly.
-fn compute_program_hash(safe_area_verify_json: &str) -> Result<[u8; 32]> {
-    let parsed: serde_json::Value =
-        serde_json::from_str(safe_area_verify_json).context("safe_area_verify.json not JSON")?;
-    let data = parsed
-        .get("data")
-        .ok_or_else(|| anyhow!("safe_area_verify.json missing data field"))?;
-    // serde_json::to_string produces compact (no whitespace) encoding,
-    // matching json.dumps(..., separators=(",", ":")) in Python.
-    let data_compact = serde_json::to_string(data).context("re-encode data array")?;
-    Ok(keccak256(data_compact.as_bytes()))
-}
-
-/// outputHash = keccak256(abi.encodePacked of the 8 output felts, each 32 bytes big-endian).
-fn compute_output_hash(outputs: &[U256; 8]) -> [u8; 32] {
-    let mut buf = Vec::with_capacity(32 * 8);
-    for v in outputs {
-        let mut be = [0u8; 32];
-        v.to_big_endian(&mut be);
-        buf.extend_from_slice(&be);
-    }
-    keccak256(&buf)
 }
 
 #[tokio::main]
@@ -259,22 +227,13 @@ async fn main() -> Result<()> {
             .clone(),
     )?;
 
-    // Compiled Cairo program (needed for programHash derivation).
-    let safe_area_verify_path = env::var("SAFE_AREA_VERIFY_JSON")
-        .context("SAFE_AREA_VERIFY_JSON env var (path to compiled safe_area_verify.json) not set")?;
-    let safe_area_verify_raw = read_to_string(&safe_area_verify_path)
-        .with_context(|| format!("cannot read {}", safe_area_verify_path))?;
-
     // ── Split the proof into per-phase contract args ───────────────────
     let split_proofs: SplitProofs = split_fri_merkle_statements(annotated_proof.clone())
         .map_err(|e| anyhow!("split_fri_merkle_statements failed: {:?}", e))?;
 
     // ── Phase 1: trace Merkle commits ──────────────────────────────────
     let merkle_addr = env_address("MERKLE_STATEMENT_CONTRACT_ADDR")?;
-    println!(
-        "[submitter] Phase 1: trace Merkle commits → {:?}",
-        merkle_addr
-    );
+    println!("[submitter] Phase 1: trace Merkle commits → {:?}", merkle_addr);
     for i in 0..split_proofs.merkle_statements.len() {
         let key = format!("Trace {}", i);
         let trace_merkle = split_proofs
@@ -295,10 +254,7 @@ async fn main() -> Result<()> {
 
     // ── Phase 3: continuous memory pages ───────────────────────────────
     let memory_addr = env_address("MEMORY_PAGE_FACT_REGISTRY_ADDR")?;
-    println!(
-        "[submitter] Phase 3: memory page registrations → {:?}",
-        memory_addr
-    );
+    println!("[submitter] Phase 3: memory page registrations → {:?}", memory_addr);
     let (_, continuous_pages) = split_proofs.main_proof.memory_page_registration_args();
     for (i, page) in continuous_pages.iter().enumerate() {
         let call = split_proofs.main_proof.register_continuous_memory_page(
@@ -316,7 +272,7 @@ async fn main() -> Result<()> {
         .map_err(|e| anyhow!("generate_tasks_metadata failed: {:?}", e))?;
     let args = split_proofs.main_proof.contract_function_call(task_metadata);
 
-    // ── Phase 4a: register the fact on the StarkWare GPS (as verify_stone_proof.rs does) ──
+    // ── Phase 4a: register the fact on the StarkWare GPS ──
     let gps_addr = env_address("GPS_STATEMENT_VERIFIER_ADDR")?;
     println!("[submitter] Phase 4a: GpsStatementVerifier.verifyProofAndRegister → {:?}", gps_addr);
     let gps = GpsStatementVerifier::new(gps_addr, signer.clone());
@@ -337,8 +293,7 @@ async fn main() -> Result<()> {
     }
     println!("[submitter]   ✓ verifyProofAndRegister: tx {:?}", gps_tx_hash);
 
-    // GPS emits LogMemoryPagesHashes(bytes32 programOutputFact, bytes32[] pagesHashes)
-    // when it registers the fact; programOutputFact is the first 32 bytes of the data.
+    // GPS emits LogMemoryPagesHashes(bytes32 programOutputFact, bytes32[] pagesHashes).
     let lmph_topic = H256::from(keccak256(b"LogMemoryPagesHashes(bytes32,bytes32[])"));
     let program_output_fact: [u8; 32] = gps_receipt
         .logs
@@ -352,16 +307,17 @@ async fn main() -> Result<()> {
         })
         .ok_or_else(|| anyhow!("LogMemoryPagesHashes event not found in GPS receipt"))?;
 
-    // ── Phase 4b: gate the verdict on the verified fact (our Verifier, 1-arg) ──
-    let convoy_verifier_addr = env_address("CONVOY_VERIFIER_ADDR")?;
-    println!("[submitter] Phase 4b: Verifier.registerSwarmProof → {:?}", convoy_verifier_addr);
+    // ── Phase 4b: gate the RoE verdict on the verified fact (RoeVerifier) ──
+    let roe_verifier_addr = env_address_any(&["ROE_VERIFIER_ADDR", "CONVOY_VERIFIER_ADDR"])?;
+    println!("[submitter] Phase 4b: RoeVerifier.registerRoeProof → {:?}", roe_verifier_addr);
 
     let (outputs, cairo_program_hash) = extract_public_outputs(&annotated_proof)?;
-    let [mission_id, swarm_id, zone_x, zone_y, zone_w, zone_h,
-         swarm_verdict, swarm_hash, pk1, pk2, pk3, pk4, pk5, ts_start, time_window] = outputs;
+    let [procedure_id, swarm_id, asset_x, asset_y, excl_radius, closing_min, iff_required,
+         engage_authorised, threat_neutralised, detector_pk, leader_pk, interceptor_pk,
+         swarm_hash] = outputs;
 
-    // Match the GPS fact = keccak256(abi.encode(cairoProgramHash, programOutputFact)):
-    // program hash is the Cairo hash felt, output hash is the node-stack fact from the event.
+    // GPS fact = keccak256(abi.encode(cairoProgramHash, programOutputFact)):
+    // programHash is the Cairo program-hash felt; outputHash is the GPS event fact.
     let mut program_hash = [0u8; 32];
     cairo_program_hash.to_big_endian(&mut program_hash);
     let output_hash = program_output_fact;
@@ -378,32 +334,36 @@ async fn main() -> Result<()> {
     let mut swarm_hash_bytes = [0u8; 32];
     swarm_hash.to_big_endian(&mut swarm_hash_bytes);
 
-    let inputs = SwarmProofInputs {
+    let inputs = RoeProofInputs {
         program_hash,
         output_hash,
-        mission_id,
+        procedure_id,
         swarm_id,
-        zone_x: zone_x.as_u32(),
-        zone_y: zone_y.as_u32(),
-        zone_w: zone_w.as_u32(),
-        zone_h: zone_h.as_u32(),
-        swarm_verdict: swarm_verdict.as_u32() as u8,
-        swarm_hash: swarm_hash_bytes,
-        drone_pubkeys: [pk1, pk2, pk3, pk4, pk5],
+        asset_x: asset_x.as_u32(),
+        asset_y: asset_y.as_u32(),
+        excl_radius: excl_radius.as_u32(),
+        closing_min: closing_min.as_u32(),
+        iff_required: iff_required.as_u32() as u8,
+        engage_authorised: engage_authorised.as_u32() as u8,
+        threat_neutralised: threat_neutralised.as_u32() as u8,
+        detector_pk,
+        leader_pk,
+        interceptor_pk,
+        swarm_hash: 
+        swarm_hash_bytes,
         n_steps,
-        ts_start: ts_start.as_u64(),
-        time_window: time_window.as_u64(),
     };
 
     println!("[submitter]   programHash: 0x{}", hex::encode(program_hash));
     println!("[submitter]   outputHash:  0x{}", hex::encode(output_hash));
-    println!("[submitter]   mission {} swarm {} verdict {}", mission_id, swarm_id, swarm_verdict);
-    println!("[submitter]   zone x={} y={} w={} h={}", zone_x, zone_y, zone_w, zone_h);
+    println!("[submitter]   procedure {} swarm {} engage {} neutralised {}",
+        procedure_id, swarm_id, engage_authorised, threat_neutralised);
+    println!("[submitter]   asset x={} y={} excl={} closing_min={} iff={}",
+        asset_x, asset_y, excl_radius, closing_min, iff_required);
     println!("[submitter]   swarm_hash 0x{}", hex::encode(swarm_hash_bytes));
-    println!("[submitter]   ts_start {} time_window {}", ts_start, time_window);
 
-    let verifier = ConvoyVerifier::new(convoy_verifier_addr, signer.clone());
-    await_tx(verifier.register_swarm_proof(inputs).send().await?, "registerSwarmProof").await?;
+    let verifier = RoeVerifier::new(roe_verifier_addr, signer.clone());
+    await_tx(verifier.register_roe_proof(inputs).send().await?, "registerRoeProof").await?;
 
     println!("[submitter] DONE.");
     Ok(())
@@ -426,7 +386,6 @@ async fn await_tx(
     }
 }
 
-// Silence unused warning on Bytes — kept in case downstream callers want raw bytes
 #[allow(dead_code)]
 fn _bytes_to_hex(b: &Bytes) -> String {
     format!("0x{}", hex::encode(&b.0))

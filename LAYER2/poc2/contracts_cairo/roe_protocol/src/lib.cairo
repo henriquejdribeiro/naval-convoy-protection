@@ -19,10 +19,10 @@
 use core::starknet::ContractAddress;
 
 /// RoE order — recorded on L1, bridged to L2 verbatim. Field order == the L1
-/// deploy() payload order (see RoeRegistry.sol).
+/// openProcedure() payload order (see RoeRegistry.sol). NO time fields.
 #[derive(Drop, Copy, Serde, starknet::Store)]
 pub struct RoeSpec {
-    pub mission_id:    felt252,
+    pub mission_id:    felt252, // == L1 procedureId (bridged verbatim; see RoeRegistry.openProcedure)
     pub swarm_id:      felt252,
     pub asset_x:       u32,   // E7 — protected asset (coalition 3) position
     pub asset_y:       u32,
@@ -33,9 +33,7 @@ pub struct RoeSpec {
     pub n_nodes:       u8,    // 4
     pub min_tracks:    u8,    // detector reports required before classification (= 2)
     pub intercept_tol: u32,   // E7 — |last_contact − intercept_point| for a sound BDA
-    pub time_window:   u64,
-    pub ts_start:      u64,
-}
+}                             // NO time_window / ts_start — a procedure has no time limit.
 
 // Node ids (1-based, like drone_id).
 pub const NODE_DETECTOR:    u8 = 1;
@@ -71,6 +69,9 @@ pub trait IRoeProtocol<TContractState> {
     fn engage_authorised(self: @TContractState, mission_id: felt252) -> bool;
     fn threat_neutralised(self: @TContractState, mission_id: felt252) -> bool;
     fn get_pubkey(self: @TContractState, mission_id: felt252, node_id: u8) -> felt252;
+    fn get_track(self: @TContractState, mission_id: felt252, seq: u32) -> (u32, u32, u32, u8, u64);
+    fn get_intercept(self: @TContractState, mission_id: felt252) -> (u32, u32);
+    fn get_bda(self: @TContractState, mission_id: felt252) -> (u32, u32);
 }
 
 #[starknet::contract]
@@ -101,6 +102,8 @@ mod ROEProtocol {
         intercept_x:     Map<felt252, u32>,
         intercept_y:     Map<felt252, u32>,
         effector_addr:   Map<felt252, ContractAddress>, // the missile account the interceptor committed
+        bda_x:           Map<felt252, u32>,
+        bda_y:           Map<felt252, u32>,
 
         eng_authorised:  Map<felt252, bool>,
         neutralised:     Map<felt252, bool>,
@@ -239,6 +242,9 @@ mod ROEProtocol {
                 self.intercept_x.read(mission_id), self.intercept_y.read(mission_id), spec.intercept_tol);
             assert(in_excl && near, 'kill not in envelope');
 
+            self.bda_x.write(mission_id, last_x);
+            self.bda_y.write(mission_id, last_y);
+
             self.neutralised.write(mission_id, true);
             if self.eng_authorised.read(mission_id) && !self.l1_emitted.read(mission_id) {
                 self.l1_emitted.write(mission_id, true);   // once-only L2→L1 settlement latch
@@ -259,6 +265,17 @@ mod ROEProtocol {
         fn threat_neutralised(self: @ContractState, mission_id: felt252) -> bool { self.neutralised.read(mission_id) }
         fn get_pubkey(self: @ContractState, mission_id: felt252, node_id: u8) -> felt252 {
             self.node_pubkey.read(encode_node_key(mission_id, node_id))
+        }
+        fn get_track(self: @ContractState, mission_id: felt252, seq: u32) -> (u32, u32, u32, u8, u64) {
+            let tkey = encode_track_key(mission_id, seq);
+            (self.track_x.read(tkey), self.track_y.read(tkey), self.track_closing.read(tkey),
+             self.track_iff.read(tkey), self.track_ts.read(tkey))
+        }
+        fn get_intercept(self: @ContractState, mission_id: felt252) -> (u32, u32) {
+            (self.intercept_x.read(mission_id), self.intercept_y.read(mission_id))
+        }
+        fn get_bda(self: @ContractState, mission_id: felt252) -> (u32, u32) {
+            (self.bda_x.read(mission_id), self.bda_y.read(mission_id))
         }
     }
 

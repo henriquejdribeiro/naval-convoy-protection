@@ -28,7 +28,7 @@ encode() { MSYS_NO_PATHCONV=1 docker run --rm --entrypoint cast "$FOUNDRY" abi-e
 deploy_initcode() {  # $1 = initcode (0x...)
   printf '%s' "$1" > SIMULATOR/poc1/demo/.tmp-l1/_init.hex
   MSYS_NO_PATHCONV=1 docker run --rm --network "$NET" -v "$(pwd)/SIMULATOR/poc1/demo/.tmp-l1:/w" -v "$OWNER_KEYVOL:/key" --entrypoint sh "$FOUNDRY" \
-    -c "cast send --rpc-url $BESU --private-key \$(cat /key/pk) --legacy --gas-price 0 --create \"\$(cat /w/_init.hex)\"" 2>/dev/null \
+  -c "cast send --rpc-url $BESU --private-key \$(cat /key/pk) --legacy --gas-price 0 --create \"\$(cat /w/_init.hex)\"" \
     | grep -i '^contractAddress' | awk '{print $2}'
 }
 

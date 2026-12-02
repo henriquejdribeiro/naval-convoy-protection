@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # submit-receiver.py — ship-side proof-submission receiver.
-# Runs on the relay ship (F=alpha, B=bravo). Accepts a tar bundle
-# (evm_proof.json + fact_topologies.json + safe_area_verify.json) pushed by
+# Runs on the relay ship . Accepts a tar bundle
+# (evm_proof.json + fact_topologies.json) pushed by
 # this swarm's leader over mTLS, then runs the convoy-submitter CLI with THIS
 # ship's relay key (PRIVATE_KEY) against the LOCAL L1 node (URL). The relay
 # key never leaves the ship. Submits are serialised (one at a time) so the
@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT     = int(os.environ.get("RECEIVER_PORT", "9000"))
 ARCHIVE  = os.environ.get("RECEIVER_ARCHIVE_DIR", "/submissions")
-EXPECT   = {"evm_proof.json", "fact_topologies.json", "safe_area_verify.json"}
+EXPECT   = {"evm_proof.json", "fact_topologies.json"}
 VERIFIER = os.environ.get("CONVOY_VERIFIER_ADDR") or os.environ.get("VERIFIER_ADDR", "")
 REQUIRED = ["URL", "PRIVATE_KEY", "GPS_STATEMENT_VERIFIER_ADDR",
             "MERKLE_STATEMENT_CONTRACT_ADDR", "FRI_STATEMENT_CONTRACT_ADDR",
@@ -52,7 +52,6 @@ class H(BaseHTTPRequestHandler):
         env.update({
             "ANNOTATED_PROOF":       os.path.join(work, "evm_proof.json"),
             "FACT_TOPOLOGIES":       os.path.join(work, "fact_topologies.json"),
-            "SAFE_AREA_VERIFY_JSON": os.path.join(work, "safe_area_verify.json"),
             "CONVOY_VERIFIER_ADDR":  VERIFIER,
         })
         print(f"[receiver] {swarm}/{tag}: convoy-submitter → {env['URL']}", flush=True)

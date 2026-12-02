@@ -3,7 +3,7 @@
 # entrypoint.sh — naval-convoy Phase 3 prover-api
 #
 # Pipeline:
-#   1. Compile safe_area_verify.cairo (proof_mode)         once at boot
+#   1. Compile roe_verify.cairo (proof_mode)         once at boot
 #   2. Run cairo-run with program_input → trace + memory + public_input
 #   3. cpu_air_prover                  → STARK proof (~500 KB – 1 MB)
 #   4. cpu_air_verifier                → off-chain verification (gate!)
@@ -17,7 +17,7 @@
 #   - Watches /proofs/prove_trigger for re-runs (write a tag, touch the file)
 #
 # Output volume layout (/proofs):
-#   safe_area_verify.json    compiled Cairo program (program_hash source)
+#   roe_verify.json    compiled Cairo program (program_hash source)
 #   trace.bin / memory.bin   raw execution artefacts
 #   public_input.json        StarkWare public inputs
 #   private_input.json       StarkWare private inputs
@@ -38,7 +38,7 @@ OUTPUT_DIR="${STONE_OUTPUT_DIR:-/proofs}"
 LAYOUT="starknet"
 CAIRO_LAYOUT="starknet"
 INPUT_FILE_DEFAULT="${OUTPUT_DIR}/program_input.json"
-SWARM="${SWARM:?SWARM env (alpha|bravo) required}"
+SWARM="${SWARM:?SWARM env (roe) required}"
 
 mkdir -p "${OUTPUT_DIR}"
 
@@ -57,13 +57,13 @@ python3 -c "import starkware; print('    cairo-lang        : ' + __import__('imp
 echo ""
 
 # ── Step 1: compile this container's swarm program (once) ──────────────
-echo "[*] Step 1/6: compile safe_area_verify_${SWARM}.cairo (proof mode)"
-cairo-compile /app/safe_area_verify_${SWARM}.cairo \
-    --output "${OUTPUT_DIR}/safe_area_verify.json" \
+echo "[*] Step 1/6: compile roe_verify.cairo (proof mode)"
+cairo-compile /app/roe_verify.cairo \
+    --output "${OUTPUT_DIR}/roe_verify.json" \
     --proof_mode
 python3 -c "
 import json
-p = json.load(open('${OUTPUT_DIR}/safe_area_verify.json'))
+p = json.load(open('${OUTPUT_DIR}/roe_verify.json'))
 print('    builtins:', p.get('builtins', []))
 print('    code size:', len(p.get('data', [])), 'felts')
 "
@@ -85,11 +85,11 @@ prove_one() {
     #     carries per-run program_input through the bootloader interface.
     echo "[*] Step 2a/6: cairo-run --cairo_pie_output (input baked in)"
     cairo-run \
-        --program="${OUTPUT_DIR}/safe_area_verify.json" \
+        --program="${OUTPUT_DIR}/roe_verify.json" \
         --layout="${CAIRO_LAYOUT}" \
         --program_input="${INPUT_PATH}" \
         --print_output \
-        --cairo_pie_output="${OUTPUT_DIR}/safe_area_verify.pie"
+        --cairo_pie_output="${OUTPUT_DIR}/roe_verify.pie"
 
 
     # 2b. stone-cli prove-bootloader — zksecurity's canonical user-facing CLI.
@@ -144,7 +144,7 @@ EOCFG
 EOPRM
 
     cd "${OUTPUT_DIR}" && stone-cli prove-bootloader \
-        --cairo_pies safe_area_verify.pie \
+        --cairo_pies roe_verify.pie \
         --layout "${CAIRO_LAYOUT}" \
         --prover_config_file prover_config.json \
         --parameter_file params.json \
@@ -201,7 +201,7 @@ EOPRM
         echo "[!] Step 5b/6: SUBMISSION SKIPPED (SKIP_STAGE_A=1)."
     elif [ -n "${SUBMIT_ENDPOINT:-}" ]; then
         echo "[*] Step 5b/6: shipping proof bundle → ${SUBMIT_ENDPOINT} (ship-side submit)"
-        HTTP_CODE=$(cd "${OUTPUT_DIR}" && tar -cf - evm_proof.json fact_topologies.json safe_area_verify.json \
+        HTTP_CODE=$(cd "${OUTPUT_DIR}" && tar -cf - evm_proof.json fact_topologies.json roe_verify.json \
             | curl -sS -X POST \
                    -H "Content-Type: application/x-tar" \
                    -H "X-Convoy-Tag: ${TAG}" -H "X-Convoy-Swarm: ${SWARM}" \
@@ -226,7 +226,7 @@ EOPRM
 
         ANNOTATED_PROOF="${OUTPUT_DIR}/evm_proof.json" \
         FACT_TOPOLOGIES="${OUTPUT_DIR}/fact_topologies.json" \
-        SAFE_AREA_VERIFY_JSON="${OUTPUT_DIR}/safe_area_verify.json" \
+        SAFE_AREA_VERIFY_JSON="${OUTPUT_DIR}/roe_verify.json" \
         CONVOY_VERIFIER_ADDR="${SUBMIT_VERIFIER}" \
             convoy-submitter 2>&1 | tee "${OUTPUT_DIR}/submit_log.txt"
 

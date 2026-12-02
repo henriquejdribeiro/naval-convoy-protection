@@ -1,19 +1,17 @@
-# L2↔L1 proof/order bridge (mTLS). ADD-ON to LAYER2/docker-compose.tls.yml,
-# which owns the per-node cert volumes + the L2 leader sidecars this file extends.
-# Always run BOTH files together.
+# L2↔L1 proof-submission bridge (mTLS), RoE lane. ADD-ON — layer AFTER
+# LAYER2/poc2/docker-compose.tls.yml (owns the roeseq sidecar this extends) and
+# LAYER1/poc2/docker-compose.tls.yml (ship-f edge + convoy-submitter-roe).
 services:
-  # inject the L1-client tunnel onto each L2 leader → its OWN relay ship
-  convoy-tls-node1:  { environment: { CLIENT_TUNNELS: "15545:convoy-tls-shipf:8545 15000:convoy-tls-shipf:9000" } }   # alpha → ship F
-  convoy-tls-node1b: { environment: { CLIENT_TUNNELS: "15545:convoy-tls-shipb:8545 15000:convoy-tls-shipb:9000" } }   # bravo → ship B
+  # add L1-client tunnels onto the roe sequencer edge → ship F (relay = coalition 3).
+  # 15000 = ship-side submit ingress; 15545 = ship-f besu (for optional l1-shim mTLS).
+  convoy-tls-roeseq:
+    environment: { CLIENT_TUNNELS: "15545:convoy-tls-shipf:8545 15000:convoy-tls-shipf:9000" }
 
-  prover-api-alpha:
-    entrypoint: ["/bin/sh","-c","exec /app/entrypoint.sh"]   # N:B no PRIVATE_KEY export in TLS mode
-    environment: { SUBMIT_ENDPOINT: "http://convoy-tls-node1:15000" }
-  prover-api-bravo:
-    entrypoint: ["/bin/sh","-c","exec /app/entrypoint.sh"]
-    environment: { SUBMIT_ENDPOINT: "http://convoy-tls-node1b:15000" }
-  l1-shim-alpha: { environment: { BESU_UPSTREAM: "http://convoy-tls-node1:15545" } }   # → ship F over mTLS
-  l1-shim-bravo: { environment: { BESU_UPSTREAM: "http://convoy-tls-node1b:15545" } }  # → ship B over mTLS
+  # ship-side submit: the leader ships the proof bundle to ship F over mTLS; ship F
+  # signs registerRoeProof with ITS OWN relay key (never on the prover).
+  prover-api-roe:
+    entrypoint: ["/bin/sh","-c","exec /app/entrypoint.sh"]   # TLS mode: no inline PRIVATE_KEY
+    environment: { SUBMIT_ENDPOINT: "http://convoy-tls-roeseq:15000" }
 
 networks:
   convoy-l1: { external: true }

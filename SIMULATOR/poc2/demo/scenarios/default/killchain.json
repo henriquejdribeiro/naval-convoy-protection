@@ -1,0 +1,22 @@
+{
+  "procedure_id": 1,
+  "_spec_must_match_script4": {
+    "asset_x": 150000000,
+    "asset_y": 370000000,
+    "excl_radius": 830000,
+    "det_radius": 2000000,
+    "closing_min": 3000,
+    "iff_required": 1,
+    "min_tracks": 2,
+    "intercept_tol": 100000
+  },
+  "tracks": [
+    { "cx": 151500000, "cy": 370000000, "closing": 2000, "iff": 1, "ts": 1737040000,
+      "_note": "NORMAL contact: inside detection ring, OUTSIDE exclusion, slow, has IFF -> not hostile" },
+    { "cx": 150500000, "cy": 370000000, "closing": 4000, "iff": 0, "ts": 1737040030,
+      "_note": "THREAT: inside exclusion, closing>=closing_min, no IFF -> hostile" }
+  ],
+  "intercept": { "x": 150400000, "y": 370000000, "ts": 1737040060 },
+  "bda":       { "x": 150400000, "y": 370000000, "ts": 1737040075,
+                 "_note": "last contact dies inside exclusion AND within intercept_tol of the intercept point" }
+}

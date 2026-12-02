@@ -231,10 +231,11 @@ echo "  RoE core: ${STARKNET_CORE_ADDR_ROE}"
 # RoE L1 contracts are deterministic on a CLEAN chain (owner anvil[0], nonces 0,1).
 ROE_REGISTRY_ADDR=0x5FbDB2315678afecb367f032d93F642f64180aa3
 ROE_VERIFIER_ADDR=0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
-export ROE_REGISTRY_ADDR ROE_VERIFIER_ADDR
+ROE_COMMAND_LOG_ADDR=0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0
+export ROE_REGISTRY_ADDR ROE_VERIFIER_ADDR ROE_COMMAND_LOG_ADDR
 
 already_deployed=true
-for var in ROE_REGISTRY_ADDR ROE_VERIFIER_ADDR; do
+for var in ROE_REGISTRY_ADDR ROE_VERIFIER_ADDR ROE_COMMAND_LOG_ADDR; do
     addr="${!var}"
     code=$(curl -s -X POST "${URL}" -H "Content-Type: application/json" \
         --data "{\"jsonrpc\":\"2.0\",\"method\":\"eth_getCode\",\"params\":[\"${addr}\",\"latest\"],\"id\":1}" \
@@ -253,6 +254,7 @@ if ${already_deployed}; then
     echo "  RoE L1 contracts already deployed — skipping."
     echo "    RoeRegistry: ${ROE_REGISTRY_ADDR}"
     echo "    RoeVerifier: ${ROE_VERIFIER_ADDR}"
+    echo "    RoeCommandLog: ${ROE_COMMAND_LOG_ADDR}"
 else
    docker compose --project-directory . -f DEVOPS/poc2/docker-compose.devops.yml --profile deploy-roe run --rm --no-deps deploy-roe-l1 2>&1 \
         | grep -E "deployed at|deploy-roe-l1\]" | head -10
@@ -308,8 +310,7 @@ docker compose --project-directory . -f LAYER1/poc2/docker-compose.l1.yml -f LAY
 wait_healthy "convoy-madara-roe" "madara-roe (sequencer)"
 
 # ── Wave 2: the rest of the L2 stack + the full TLS mesh ──────────────────
-docker compose --project-directory . -f LAYER1/poc2/docker-compose.l1.yml -f LAYER1/poc2/docker-compose.tls.yml -f LAYER2/poc2/docker-compose.l2.yml -f LAYER2/poc2/docker-compose.tls.yml --profile l2 --profile tls up -d 2>&1 | tail -3
-
+docker compose --project-directory . -f LAYER1/poc2/docker-compose.l1.yml -f LAYER1/poc2/docker-compose.tls.yml -f LAYER2/poc2/docker-compose.l2.yml -f LAYER2/poc2/docker-compose.tls.yml -f PROOF/poc2/docker-compose.tls.yml --profile l2 --profile tls up -d 2>&1 | tail -3
 wait_healthy "convoy-pathfinder-roe" "pathfinder-roe (archive)"
 
 if ! ${NO_DEBUGGER}; then

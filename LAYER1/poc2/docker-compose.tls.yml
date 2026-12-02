@@ -33,7 +33,7 @@ services:
     restart: unless-stopped
 
   convoy-submitter-roe:                # ship-side submitter — signs with ship-f's relay key
-    image: convoy-prover-api:latest
+    image: convoy-prover-api-roe:latest
     container_name: convoy-submitter-roe
     profiles: ["tls"]
     entrypoint: ["/bin/sh","-c","export PRIVATE_KEY=\"$$(cat /key/evm_pk)\"; exec python3 /submit_receiver.py"]
