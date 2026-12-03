@@ -1,0 +1,767 @@
+[devops] building + starting convoy-devops  (HOST_REPO_ROOT=/run/desktop/mnt/host/c/Users/Henri/Desktop/Mestrado/naval-convoy-protection)
+[devops] first build downloads the static Docker CLI (~70 MB); later runs use the cache.
+time="2026-12-03T20:36:41Z" level=warning msg="The \"BRAVO_RELAY_ADDR\" variable is not set. Defaulting to a blank string."
+time="2026-12-03T20:36:41Z" level=warning msg="The \"STARKNET_CORE_ADDR_ALPHA\" variable is not set. Defaulting to a blank string."
+time="2026-12-03T20:36:41Z" level=warning msg="The \"COMMANDER_ADDR\" variable is not set. Defaulting to a blank string."
+time="2026-12-03T20:36:41Z" level=warning msg="The \"ALPHA_RELAY_ADDR\" variable is not set. Defaulting to a blank string."
+time="2026-12-03T20:36:41Z" level=warning msg="The \"STARKNET_CORE_ADDR_BRAVO\" variable is not set. Defaulting to a blank string."
+time="2026-12-03T20:36:41Z" level=warning msg="The \"STARKNET_CORE_ADDR_ROE\" variable is not set. Defaulting to a blank string."
+time="2026-12-03T20:36:41Z" level=warning msg="The \"COMMANDER_ADDR\" variable is not set. Defaulting to a blank string."
+time="2026-12-03T20:36:41Z" level=warning msg="The \"ROE_RELAY_ADDR\" variable is not set. Defaulting to a blank string."
+ Image convoy-devops:latest Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 644B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 3.80kB 0.0s done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/ubuntu:22.04
+#3 DONE 1.1s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [1/3] FROM docker.io/library/ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+#5 resolve docker.io/library/ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb 0.0s done
+#5 DONE 0.0s
+
+#6 [2/3] RUN apt-get update && apt-get install -y --no-install-recommends         bash coreutils grep sed gawk python3 curl ca-certificates openssl     && rm -rf /var/lib/apt/lists/*
+#6 CACHED
+
+#7 [3/3] RUN set -eux;     curl -fsSL --proto '=https' --tlsv1.2         "https://download.docker.com/linux/static/stable/x86_64/docker-27.3.1.tgz" -o /tmp/docker.tgz;     tar -xzf /tmp/docker.tgz -C /tmp;     install -m0755 /tmp/docker/docker /usr/local/bin/docker;     rm -rf /tmp/docker /tmp/docker.tgz;     mkdir -p /usr/local/lib/docker/cli-plugins;     curl -fsSL --proto '=https' --tlsv1.2         "https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-x86_64"         -o /usr/local/lib/docker/cli-plugins/docker-compose;     chmod +x /usr/local/lib/docker/cli-plugins/docker-compose;     docker --version;     docker compose version
+#7 CACHED
+
+#8 exporting to image
+#8 exporting layers done
+#8 exporting manifest sha256:2956e25bc36b8dc248eeea9b2931ffc5932c7d9a02bca790f720cb3e7b458592 done
+#8 exporting config sha256:a4ad28f9a51254ecffd41a2acfe176270e215984c9f5a0beaa7f7efd05836d59 done
+#8 exporting attestation manifest sha256:d1fc4d0f7bdfce7ad07d4ef56783402ba8cd04189d8c6a59374f7dec96f0efe9 0.0s done
+#8 exporting manifest list sha256:5dee13acada08a682bb3131deddc9acf52079c2ee3503b493bfdd92f438e25db
+#8 exporting manifest list sha256:5dee13acada08a682bb3131deddc9acf52079c2ee3503b493bfdd92f438e25db 0.0s done
+#8 naming to docker.io/library/convoy-devops:latest done
+#8 unpacking to docker.io/library/convoy-devops:latest done
+#8 DONE 0.1s
+
+#9 resolving provenance for metadata file
+#9 DONE 0.0s
+ Image convoy-devops:latest Built 
+ Network naval-convoy-protection_default Creating 
+ Network naval-convoy-protection_default Creating 
+ Network naval-convoy-protection_default Created 
+ Network naval-convoy-protection_default Created 
+ Container convoy-devops Creating 
+ Container convoy-devops Created 
+ Container convoy-devops Starting 
+ Container convoy-devops Started 
+[devops] following the run — Ctrl+C only stops watching; the run keeps going inside the container:
+
+════════════ [1/7] L1 + L2 bring-up ════════════
+  seeded node key -> convoy-ship-a-node
+  seeded node key -> convoy-ship-b-node
+  seeded node key -> convoy-ship-c-node
+  seeded node key -> convoy-ship-d-node
+  seeded node key -> convoy-ship-e-node
+  seeded node key -> convoy-ship-f-node
+  [1/4] L1 chain — 6 Besu QBFT validators (ships A–F)
+═══════════════════════════════════════════════════════════════
+ Container convoy-ship-d  Started
+ Container convoy-ship-c  Started
+ Container convoy-ship-f  Started
+  waiting for Besu ship-a RPC (localhost:8545)........ ✓
+
+═══════════════════════════════════════════════════════════════
+  [2/4] L1 contracts — Registry, Verifier, CommandLog
+═══════════════════════════════════════════════════════════════
+  importing owner key into ship volume convoy-devops-key (host never keeps it)
+  importing pk into ship volume convoy-faucet-key (host never keeps it)
+  minted fresh mission keys (host never saw them):
+    alpha relay=0xAcD36f1A1D4a06F371587FfD9e1C08Cca2Ba00eb  bravo relay=0x49b2339C1A8c2785f697cF260a6288BfE23393C5  commander=0xed428F987db57a2c6dEDCc849EF270a00DA85e4F
+[factory] minting + sealing per-node TLS certs
+[factory] minting CA + certs into private vault 'convoy-tls-ca' (idempotent)…
+......+......+++++++++++++++++++++++++++++++++++++++*....+++++++++++++++++++++++++++++++++++++++*.+................+......+........+......+...+...+....+...+......+......+...........+.......+..+....+...........+.+.....+...................+...+......+.....+....+......+.........+..+......+...+.........+...+...+..........+.....+.+.....+.+.........+.....+.+.....+...+.+.....+.+.....+...+.......+..+.+...............+.....+.........+...+.........+..........+.....+...+.+.........+..+......+.......+........+.......+...+..+.+.................+.............+..+...+.+........+.+...........+..........+.....+.........+.......+...+...........+.+..+...+....+...+.....................+.....+.+.....+.+.........+...........+.......+..+......+...+...............+....+.....+................+.....+.......+...++++++
+......+..+.+..+............+...+.......+.....+.+......+...+..+...+......+......+......+...+............+...+..........+..+.......+......+..+....+...........+...+..........+++++++++++++++++++++++++++++++++++++++*......+...+...........+...+......+++++++++++++++++++++++++++++++++++++++*....+...+.............+........................+......+.....+.......+.....+.......+.....+....+......+...+........++++++
+-----
+.....+...+..+......+.......+++++++++++++++++++++++++++++++++++++++*........+...+....+.....+.+..+...+....+++++++++++++++++++++++++++++++++++++++*......+...+......+...+.....+...+.......+...........+.........+.+......+.....+...+............+...+............+....+..+.........+.+...+....................+....+......+.........+..+.+..............+......+.......+..+......+..........+............+..+.+.....+.........+...+.+......+........+.+.....+.........+.+.....+......+.+..+.......+........+.......+....................+.............+..+....+.........+......+..+.......+....................+.+..+...+.........+..........++++++
+.+...+..+..........+......+..+.......+...+...+++++++++++++++++++++++++++++++++++++++*...+.+.....+++++++++++++++++++++++++++++++++++++++*.+......+.....+....+...+.....+...+......+...+.......+...........+............+......+.+.....+......+.......+..+..........+...............+.........++++++
+-----
+Certificate request self-signature ok
+subject=CN=convoy-tls-node1
+...+.+++++++++++++++++++++++++++++++++++++++*............+..+.+..+.+...........+......+...+....+.....+.+.........+...+...+...........+.........+....+++++++++++++++++++++++++++++++++++++++*...+....+......+........+....+..+...+......+.......+...+..+...+......+...+..........+..+.+...+.....+.......+...+..+.........+..........+..............+....+..+...+......+.......+..+.+......+........+.............+...+.....++++++
+...+..+.......+.....+.+..+......+......+.+........+.+++++++++++++++++++++++++++++++++++++++*...............+....+..+++++++++++++++++++++++++++++++++++++++*.........+.............+..++++++
+-----
+Certificate request self-signature ok
+subject=CN=convoy-tls-node2
+.....+...+....+..+.+...+.........+.....+.+......+...+......+.....+......+.+.................+...+...+....+........+....+...........+...+++++++++++++++++++++++++++++++++++++++*....+...........+....+...+..+.+..+++++++++++++++++++++++++++++++++++++++*..+....+...............+......+......+.....+...+.+.....+...............+.............+.....+......+.+.....+...............+...+...+.......+.....+......+....+...+.....+....+.....+.+...+.....+.+......+...+.....+.........+.......+...+........+..........+..+...............+......++++++
+..+...+...+...+.+......+.........+.........+.....+.......+...+...........+.+++++++++++++++++++++++++++++++++++++++*...+.........+..+............+..........+...+...+...........+....+.........+.....+++++++++++++++++++++++++++++++++++++++*....+....+...+............+.........+.....+.+.....+.........+.+......+.....+...+...............+....+...+...+...........+.+..++++++
+-----
+Certificate request self-signature ok
+subject=CN=convoy-tls-node3
+....+++++++++++++++++++++++++++++++++++++++*...........+.....+...+......+++++++++++++++++++++++++++++++++++++++*....+.+.........+............+.....+.......+...+.....+..........+..+..........+.....+.............+.....+...+.+.....+................+............+..+.+........+......+.+..............+..........+.....+...+......+.......+..+.+......+...+............+.........+.....+....+............+...+..+....+.....+.......+..+.+.........+..+....+.....+....+...........+.......+.................+......+....+..+.........+.+...+..+.............+...+.........+...+................................+.+...............+..+.+..+.........+.........+.+.....+......+...+.......+...+...........+...+...+....+.........+..+...+....+..+...............+.........+.+......+..+.....................+....+...+............+......+..+..........+........+.......+..+.+...........+......+.......+...........+......+......+...+....+.....+.......+...+..+...+......+....+.....................+.....+.+.....+.+...+.....+......+......+.......+......+................................+.............+......+...+.....+......+.......+.........+.....+.+............+......+.....+......+...+.+..+..................+....+...+...+.........+.....+......+.+.....+...+............+..........+...+...+...+.....+............+....+........+.+......+...+...+..+.......+...+.....+..................+....+.....+......+....+......+..............+.+..+..........+..+......+...+..........+......+...+.....+......+.+.........+.........+.....+...+...+.......+.....+...+....+...+.........+...+...........+.+......+.........+......+........+......+...+..........+........+...............+.......+..+...+.+..+....+.....+....+.........+.....+...+...+.+.....+.+..+......+.......+..+...+.........+.........+.+.....+.+.................+.+...........+...+......+.+...........+.............+...........+....+.....+......+......+.......+...+...+...........+..........+...........+............+.+..+...+.+...+...+...++++++
+.......+..+...+.+.....+.+++++++++++++++++++++++++++++++++++++++*.....................+......+...+..+...+......+...+......+....+...+...+............+..+...+.......+......+.....+.+...+...........................+.....+++++++++++++++++++++++++++++++++++++++*..+..........+..+.+.........++++++
+-----
+Certificate request self-signature ok
+subject=CN=convoy-tls-node4
+.........+.......+++++++++++++++++++++++++++++++++++++++*.............+.....+.+..+++++++++++++++++++++++++++++++++++++++*....+............+..............+.........+...+.........+.........+...............+......+...+.............+..+.+............+..+.......+.....+....+...........+....+..+....+...+......+..++++++
+........+.........+..+..........+...+.....+.............+++++++++++++++++++++++++++++++++++++++*.............+...+++++++++++++++++++++++++++++++++++++++*....+..+...+.+...+...+...+......+...........+....+......+..+.......+.....+.+.....+.........+..........+..............+....+.....+......+.+...+.....+.+............+.........+.....+...+......+.+..................+..+.+..............................+...+..+...+....+.....+.+.....+......+......+.......+...........+......+..................+.+......+........+...+....+...+...+...+..............+.......+......+...+..+....++++++
+-----
+Certificate request self-signature ok
+subject=CN=convoy-tls-node5
+....+......+......+++++++++++++++++++++++++++++++++++++++*.........+...+........+.+.....+.+...+..+.......+..+.........+....+...+++++++++++++++++++++++++++++++++++++++*........+.....+...+.......+......+......+......+.....+.......+..+...+..................+.........+.+..................+..+...+..........+.........+...+..+.......+.....+......+....+...........+..........+.....+...+.........+...+.........+...+......+.+...+...+........+.....................+......+....+...+...+............++++++
+.+......+.....+...+++++++++++++++++++++++++++++++++++++++*.+++++++++++++++++++++++++++++++++++++++*..+..+...+.........+.+.....+.......+..+.............+..+...+.......+..+.+..+...+....+.........+..+............+...+...........................+...+....+........+.+.....+......+....+......+........+.............+...+.....+......+...+...+......................+......+..........................+....+.........+............+.........+.........+..+...+...+....+.....+....+..+...+..........+.....+.......+.........+.....+...+.+.....+.+...........+.........+.+........+.........+...............+......+....+...+.....+....+.........+......+.........+...........+..........+......+...+.........+..+.+..+..........+..+...+.+.................+.......+......+.....+.+........+...+...+.+......+....................+.......+...+...+.........+............+..............+.......+........+.......+...+.........+..+......+....+.........+.........+...+..+.+..+...............+...+.+.........+..+.......+...+..+.......+......+..+.+.....++++++
+-----
+Certificate request self-signature ok
+subject=CN=convoy-tls-node1b
+..+.+........+++++++++++++++++++++++++++++++++++++++*....+..+....+..+.............+..+.......+.....+.......+......+........+......+++++++++++++++++++++++++++++++++++++++*..........+.+...............+..............+.............+..+.+.....+......+.........+......+.........+......+...+...+.............+..+.......+.................+................+..............+.+..+......+....+..+....+..+............+.+..+....+.........+..+...+.........+............+................+..+...+.......+...+........+....+...............+..+.+...+.........+.....+......+....+...+..+......+....+...+........+.+.....+......+.........+.++++++
+...+....+..+....+........................+.....+....+..+++++++++++++++++++++++++++++++++++++++*..+..+............+.+..+.......+...........+++++++++++++++++++++++++++++++++++++++*.+.........+...+...+...+....+...+...+...........+.+...+.....+.+.....+.+..+.............+.........+...+........+..........+..+.+......+.....+......+....+......+..+..........+..+....+.....+.......+...+..+...+....+..+...+...+...+...................+...+...+..+.........+...+.+..+....+.........+.....+....+...........+.+......+...+......+...+.....+...+...............+...+......+...+...+...............++++++
+-----
+Certificate request self-signature ok
+subject=CN=convoy-tls-node2b
+..+.....................+.....+....+.....+.+......+.....+....+.....+......+.+..+++++++++++++++++++++++++++++++++++++++*..............+....+..+............+.+.....................+.....+......+....+.....+...+++++++++++++++++++++++++++++++++++++++*............+.......+........+.+............+..+...+.......+..+.........+.+.....+...+......+.+..................+...........+...................+......+.........+...+...+...........+.+..+.............+...+......+.....+..........+........................+...........+...+.+......++++++
+......+....+...+...+..+...+....+...+......+............+++++++++++++++++++++++++++++++++++++++*..+...+......+.+..+...+...+++++++++++++++++++++++++++++++++++++++*.+..+......+.+..................+..+...+.+..+....+...+..+....+......+...+...+..+.+...............+.....+..........+......+......+..+............+.........+......+...+...+.............+.....+....+...+..+...+...................+......+..+...+....+.....+.........+............+.......+.......................+...+.+..................+.....++++++
+-----
+Certificate request self-signature ok
+subject=CN=convoy-tls-node3b
+..........+......+.....+...+...+............+...+...+++++++++++++++++++++++++++++++++++++++*.+.+++++++++++++++++++++++++++++++++++++++*..+.....+.+..+..................+.......+..+...+.......+............+...........+..........+............+...+.....+...+....+..+...+.+..+.......+..+.........+....+.....+......+......+.+..............+....+.....+....+..................+............+........+....+...............+.........+...............+............+...+.....+...............+....+......+.....+.......+..+...+.......+..+...+.+.........+.....+.+..+...+.+.........+.....+.......+..+...+...+....+.....+...+....+.........+...............+......+...+...............+...........+....+..+....+.....+.......+............+..+......+....+.....+.........+.......+...+.........+.....+.......+......+..+.......+...+..+..........+.........+......+......+..................+.........+.....+............+....+......+......+.....+.........+.........+.+.....+....+..+..........+.....+....+..................+......+.........+...........+....+.....+...+.............+.....+.+..............+.........++++++
+...+.........+.....+.+...+..+.........+...+...+....+...+..+...+.......+..............+....+++++++++++++++++++++++++++++++++++++++*.......+.+......+........+....+..+...+++++++++++++++++++++++++++++++++++++++*.+.....................+.+...+...+..+...............+.......+...+.....+.............+...+.........+...+..+..........+...........+.+.........+..+....+.....+...+.+..............+...+............+...+...+.+...+...+...+...........+.+..+.....................+.+......+...++++++
+-----
+Certificate request self-signature ok
+subject=CN=convoy-tls-node4b
+...+++++++++++++++++++++++++++++++++++++++*.....+......+.+.....+...+++++++++++++++++++++++++++++++++++++++*.....+.....+...................+...+..+.........+......+.............+.....+.+..+...+............+.........+....+...............+.........+...........+....+..+......+...................+........+.+......+.........+......+...+.....+.......+......+..+...+..........+........+.+.....+....+.....+....+...+...+......+.....+....+.........+...+..+......+......+.+..+............+.+.....++++++
+.+.+......+........................+++++++++++++++++++++++++++++++++++++++*...+....+.........+.........+++++++++++++++++++++++++++++++++++++++*...+...+.....+.+........+...+....+...........+....+.....+....+..............+.......+...++++++
+-----
+Certificate request self-signature ok
+subject=CN=convoy-tls-node5b
+..+......+.+..+...+.......+..+...+......+....+...+..............+......+++++++++++++++++++++++++++++++++++++++*...+.........+...+.....+.+..+..........+............+.....+.+++++++++++++++++++++++++++++++++++++++*...+.....+.......+..+.+..+..........+..+................+..+..........+...+..+.........+....+..+.............+.........++++++
+..+............+.......+........+.......+.....+.+..+.......+......+..+............+...+......+.+......+...+.........+..+...+...+.........+...+......+.+++++++++++++++++++++++++++++++++++++++*........+..+.+..+....+........+......+++++++++++++++++++++++++++++++++++++++*..+......+.+.....+....+.....+....+...+.....++++++
+-----
+Certificate request self-signature ok
+subject=CN=convoy-tls-shipd
+.+..+++++++++++++++++++++++++++++++++++++++*.......+...........+...+..........+...........+...+++++++++++++++++++++++++++++++++++++++*....+...+...+.........+......+.+.....................+.....+..........+..+.......+.....+.........+.......+..+...+.......+..+.........+.+.........+..+....+......+........+............+...+.+...+...+............+...+........+....+.................+.............+.....+...............+.+...............+..+............+...+....+.....+......+.......+..+....+......+.....+........................+....+.....+............+.+.....+............+...+..........+...+............+.........+........+.......+...+...+..+.....................+.+.....+...+...+...+.+......+............+......+..+...+.......+..+.+......+.....+......+....+........+......+......+...............+.+..+...+...+......+.+..+............+.+...+.........+..+...+..................+...+.+...............+..............+.........+...+.......+...........+....+...+..............+.+.........+...+.....+.+............+..+...+....+......+..+............+...+.+...........+.............+..................+..+.+..+............+.+..+...+.+.........+..+....+...+..+.+..+.+..............+.+.....+.......+...............+...+.........+......+..+....+.....+.........+....+..................+........+.+........+.+.........+..+.........+......+.+.....+...+............+.........+...+.+.....+.+...+......+..+....+......+..+.+...........+......+.......+..+.....................+...+......+......+....+.........+.....+....+...+..+...+..........+...+...........+.+..+...+...+....+..+..........+...+........++++++
+......+....+..............+............+.+..+++++++++++++++++++++++++++++++++++++++*.......+.........+...+............+...+......+.....+....+.....+++++++++++++++++++++++++++++++++++++++*.+...........+.......+...+.........+..+....+.....+.+.....+....+...........+...+...+....+..................+...+..+..........+...........................+.....+..................+.+...........+......+....+......+.....+............+...+...............+....+......+...++++++
+-----
+Certificate request self-signature ok
+subject=CN=convoy-tls-shipf
+...........+++++++++++++++++++++++++++++++++++++++*................+.....+.......+..............+......+.......+...+.....+....+.........+++++++++++++++++++++++++++++++++++++++*..........+.++++++
+..+.+......+..+............+++++++++++++++++++++++++++++++++++++++*.....+...+...+....+..............+....+......+.....+......+.+...+.........+..+++++++++++++++++++++++++++++++++++++++*............+....+..+......+...+..........+..+............+.......+.....+...+......................+...+..+.........+.........+..........+...+.......................+......+.+..+...+............+.+.........+........+........................+.+...+.....+....+........+...+....+...+...+.........+...+.................+...+....+........+.+.....+.+..............+.+........+..........+.....+.......+..............+.......+..+...+.......+..+....+..+......................+...+...+......+........+..........+...........+......+....+............+............+...............+...+..+............+...+.+......+.......................+...+.......+........+.......+..+...............+...+...+..........+........+......+..........+.....+....+..+..........+.....+..................++++++
+-----
+Certificate request self-signature ok
+subject=CN=convoy-tls-shipb
+.+...........+......+...+....+...+...+++++++++++++++++++++++++++++++++++++++*.......+.+..+...+.......+..+++++++++++++++++++++++++++++++++++++++*.+.........+.....+...+.+..+.......+......+..+...+......+...+.+....................+....+..+.....................+.......+...+..+.+...............+......+..................+..+.+..............+......+.........+......+.......+........+.........+....+..+...........................+..........+.....+.+.....+.+.........+......+...+...+.....+...+.+.....+.+...............+..................+.....+.........+.+......+.....++++++
+.+...+...+++++++++++++++++++++++++++++++++++++++*..+...........+.........+..........+.....+............+.+..+...+.........+.+............+......+...........+......+............+...+++++++++++++++++++++++++++++++++++++++*...+.......+..+..........+...+......+..+.............+..+....+........+.............+.....+...+.......+..+......+.+...+...........+......++++++
+-----
+Certificate request self-signature ok
+subject=CN=convoy-tls-devops
+[tls] CA + mTLS certs ready for: node1 node2 node3 node4 node5 node1b node2b node3b node4b node5b shipd shipf shipb devops
+[factory] sealing one cert per node into its own volume…
+    ✓ convoy-tls-node1  (holds only node1.pem + ca.crt)
+    ✓ convoy-tls-node2  (holds only node2.pem + ca.crt)
+    ✓ convoy-tls-node3  (holds only node3.pem + ca.crt)
+    ✓ convoy-tls-node4  (holds only node4.pem + ca.crt)
+    ✓ convoy-tls-node5  (holds only node5.pem + ca.crt)
+    ✓ convoy-tls-node1b  (holds only node1b.pem + ca.crt)
+    ✓ convoy-tls-node2b  (holds only node2b.pem + ca.crt)
+    ✓ convoy-tls-node3b  (holds only node3b.pem + ca.crt)
+    ✓ convoy-tls-node4b  (holds only node4b.pem + ca.crt)
+    ✓ convoy-tls-node5b  (holds only node5b.pem + ca.crt)
+    ✓ convoy-tls-shipd  (holds only shipd.pem + ca.crt)
+    ✓ convoy-tls-shipf  (holds only shipf.pem + ca.crt)
+    ✓ convoy-tls-shipb  (holds only shipb.pem + ca.crt)
+    ✓ convoy-tls-devops  (holds only devops.pem + ca.crt)
+[factory] done — ca.key stayed in 'convoy-tls-ca'; no node volume holds another node's key.
+  funding alpha relay 0xAcD36f1A1D4a06F371587FfD9e1C08Cca2Ba00eb from genesis faucet…
+  funding bravo relay 0x49b2339C1A8c2785f697cF260a6288BfE23393C5 from genesis faucet…
+  funding commander 0xed428F987db57a2c6dEDCc849EF270a00DA85e4F from genesis faucet…
+  deploying alpha Starknet core (bootstrapper-v2 setup-base)...
+[2026-12-03T20:37:44Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Deployed CoreContract at address: 0x95d98a3fd0b4539f149666d090f795ed562f2c4f
+[2026-12-03T20:37:51Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Deployed Manager at address: 0xe1465466fdceeea96332d00ab3ac35560c0e056e
+[2026-12-03T20:37:58Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Deployed Registry at address: 0xe8ea4c3a6ef00d4f5b3526964eeccb0d4d04e608
+[2026-12-03T20:38:05Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Deployed MultiBridge at address: 0xb57f2a7dd3b7ecc2b231ae4922f01f7dbd4505f5
+[2026-12-03T20:38:12Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Deployed EthBridge at address: 0xabd496e264324480c0cffd932aae5da19a13b3eb
+[2026-12-03T20:38:19Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Deployed EthBridgeEIC at address: 0xce66f96bcb324e3acd0a70ec2f5c592e27bdd33d
+[2026-12-03T20:38:19Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Computed config hash: 0x4b770bb457112c3766402811d37e461a0c0864f822ff50dd474d53d4b3861ee
+[2026-12-03T20:38:19Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Using computed config hash: 0x4b770bb457112c3766402811d37e461a0c0864f822ff50dd474d53d4b3861ee
+[2026-12-03T20:38:26Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Deployed factory at 0x942017ee02ab25bf5f29ac50f679b733e3049a7f
+[2026-12-03T20:38:33Z INFO  bootstrapper_v2::setup::base_layer::ethereum::factory] Received BaseLayerContractsDeployed event, Base layer contracts: BaseLayerContracts { coreContract: 0xd2aa42afaf9f2a0f3dd54cc9177ddd431d86aaa4, manager: 0xea611b846377a77d71d64616b276b076f018f3ac, registry: 0xbc8dd5c00fd41f668144ca691ec5b36ea2c72766, tokenBridge: 0x79706f11d41488f933f94e5962c2fd689e8b57f8, ethTokenBridge: 0xa09a44d04477bcce344edc1d194d34cb8b6ffc4d }
+[2026-12-03T20:38:33Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Ethereum base layer addresses saved to: /bootstrap/output/addresses-alpha.json
+  deploying bravo Starknet core (bootstrapper-v2 setup-base)...
+[2026-12-03T20:38:41Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Deployed CoreContract at address: 0x7907955f8ea4143bb5398560a2054bdbf0512cd7
+[2026-12-03T20:38:49Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Deployed Manager at address: 0xd86eb70248e1693b6930eba0e127757d450dfd8d
+[2026-12-03T20:38:56Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Deployed Registry at address: 0xa1ff08e3c07ab8d139c0383db9a37f6481e527d9
+[2026-12-03T20:39:03Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Deployed MultiBridge at address: 0x5e0f922b0e170b4ea5987c3a7d7e2d6329a8bd30
+[2026-12-03T20:39:10Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Deployed EthBridge at address: 0x89fa529ba876a47dd6dc23269d25f26995a6b718
+[2026-12-03T20:39:17Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Deployed EthBridgeEIC at address: 0x084d6a29b730de482d55fcb44f37d48039b9ba1b
+[2026-12-03T20:39:17Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Computed config hash: 0x5b119ec147dfd8c3ce53ed0f0a00d79d8f36b0ef66c3f8b0e1db4378c356d17
+[2026-12-03T20:39:17Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Using computed config hash: 0x5b119ec147dfd8c3ce53ed0f0a00d79d8f36b0ef66c3f8b0e1db4378c356d17
+[2026-12-03T20:39:24Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Deployed factory at 0x8095e57cb6110afef95dfb3353ef4ad560f0eade
+[2026-12-03T20:39:31Z INFO  bootstrapper_v2::setup::base_layer::ethereum::factory] Received BaseLayerContractsDeployed event, Base layer contracts: BaseLayerContracts { coreContract: 0x84bf74e2ebb3ff6ccdd7372d896e8b6883c29d58, manager: 0x41d39ae59d674cf6cb89d1a66aa86ab0b783fb9a, registry: 0xc521e4c8529f0cd01c5bc4e5543a1c849ab163bd, tokenBridge: 0x3289489afb9e2af98aa7656e7c308cd6eaa79592, ethTokenBridge: 0x9615c6d84e3bb8780bb2b3abf2cd3d95522db976 }
+[2026-12-03T20:39:31Z INFO  bootstrapper_v2::setup::base_layer::ethereum] Ethereum base layer addresses saved to: /bootstrap/output/addresses-bravo.json
+  Alpha core: 0xd2aa42afaf9f2a0f3dd54cc9177ddd431d86aaa4
+  Bravo core: 0x84bf74e2ebb3ff6ccdd7372d896e8b6883c29d58
+time="2026-12-03T20:39:32Z" level=warning msg="The \"ROE_RELAY_ADDR\" variable is not set. Defaulting to a blank string."
+time="2026-12-03T20:39:32Z" level=warning msg="The \"STARKNET_CORE_ADDR_ROE\" variable is not set. Defaulting to a blank string."
+ Container convoy-tls-shipd  Creating
+ Container convoy-tls-devops  Creating
+ Container convoy-tls-shipd  Created
+ Container convoy-tls-devops  Created
+ Container convoy-tls-shipd  Starting
+ Container convoy-tls-devops  Starting
+ Container convoy-tls-devops  Started
+ Container convoy-tls-shipd  Started
+[deploy-l1] installing forge dependencies
+[deploy-l1] building
+[deploy-l1] deploying convoy contracts
+  Registry         deployed at: 0x5FbDB2315678afecb367f032d93F642f64180aa3
+  Verifier         deployed at: 0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+  CommandLog       deployed at: 0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0
+[deploy-l1] L1 contracts deployed; run script4_register-missions.sh after L2 setup
+  [2b] StarkWare 2023_9 GPS verifier suite (byte-identical mainnet bytecode)
+[deploy-stark] deploying 15 stateless contracts (byte-identical to mainnet 2023_9)...
+[deploy-stark] deploying CpuFrilessVerifier (7-builtin starknet)...
+[deploy-stark] deploying GpsStatementVerifier (2023_9, N_BUILTINS=9)...
+[deploy-stark] done - addresses written to SIMULATOR/poc1/demo/.tmp-l1/stark-verifier.env:
+# StarkWare 2023_9 (7-builtin starknet) verifier suite on Besu - deploy-stark-verifier.sh
+GPS_STATEMENT_VERIFIER_ADDR=0xc6e7DF5E7b4f2A278906862b61205850344D4e7d
+CPU_FRILESS_VERIFIER_ADDR=0x3Aa5ebB10DC797CAC828524e59A333d0A371443c
+MERKLE_STATEMENT_CONTRACT_ADDR=0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9
+FRI_STATEMENT_CONTRACT_ADDR=0x5FC8d32690cc91D4c39d9d3abcBD16989F875707
+MEMORY_PAGE_FACT_REGISTRY_ADDR=0x0165878A594ca255338adfa4d48449f69242Eb8F
+CPU_CONSTRAINT_POLY_ADDR=0xa513E6E4b8f2a923D98304ec87F64353C4D5C853
+CPU_OODS_ADDR=0x2279B7A0a67DB372996a5FaB50D91eAA73d2eBe6
+CAIRO_BOOTLOADER_PROGRAM_ADDR=0x8A791620dd6260079BF849Dc5567aDC3F2FdC318
+  wiring convoy Verifier 0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512 -> GPS 0xc6e7DF5E7b4f2A278906862b61205850344D4e7d
+  ✓ starkVerifier wired
+
+═══════════════════════════════════════════════════════════════
+  [3/4] L2 stack — 10 Madara + 2 pathfinder leaders + prover APIs
+═══════════════════════════════════════════════════════════════
+  seeding alpha genesis (--devnet one-shot)...
+ Volume "naval-convoy-protection_madara-alpha-data"  Creating
+ Volume "naval-convoy-protection_madara-alpha-data"  Created
+time="2026-12-03T20:40:32Z" level=warning msg="volume \"convoy-ship-a-node\" already exists but was not created by Docker Compose. Use `external: true` to use an existing volume"
+time="2026-12-03T20:40:32Z" level=warning msg="Found orphan containers ([convoy-tls-shipd convoy-tls-devops convoy-devops]) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container convoy-ship-a  Running
+ Container convoy-madara-alpha-seed  Creating
+ Container convoy-madara-alpha-seed  Created
+ Container convoy-ship-a  Waiting
+ Container convoy-ship-a  Healthy
+ Container convoy-madara-alpha-seed  Starting
+ Container convoy-madara-alpha-seed  Started
+ Container convoy-madara-alpha-seed  Stopping
+ Container convoy-madara-alpha-seed  Stopped
+Going to remove convoy-madara-alpha-seed
+ Container convoy-madara-alpha-seed  Removing
+ Container convoy-madara-alpha-seed  Removed
+  alpha genesis seeded ✓
+  seeding bravo genesis (--devnet one-shot)...
+ Volume "naval-convoy-protection_madara-bravo-data"  Creating
+ Volume "naval-convoy-protection_madara-bravo-data"  Created
+time="2026-12-03T20:40:39Z" level=warning msg="volume \"convoy-ship-a-node\" already exists but was not created by Docker Compose. Use `external: true` to use an existing volume"
+time="2026-12-03T20:40:39Z" level=warning msg="Found orphan containers ([convoy-tls-shipd convoy-tls-devops convoy-devops]) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container convoy-ship-a  Running
+ Container convoy-madara-bravo-seed  Creating
+ Container convoy-madara-bravo-seed  Created
+ Container convoy-ship-a  Waiting
+ Container convoy-ship-a  Healthy
+ Container convoy-madara-bravo-seed  Starting
+ Container convoy-madara-bravo-seed  Started
+ Container convoy-madara-bravo-seed  Stopping
+ Container convoy-madara-bravo-seed  Stopped
+Going to remove convoy-madara-bravo-seed
+ Container convoy-madara-bravo-seed  Removing
+ Container convoy-madara-bravo-seed  Removed
+  bravo genesis seeded ✓
+ Container convoy-madara-alpha  Starting
+ Container convoy-madara-bravo  Started
+ Container convoy-madara-alpha  Started
+  waiting for madara-alpha (sequencer) healthy..... ✓
+  waiting for madara-bravo (sequencer) healthy... ✓
+ Container convoy-madara-bravo-5  Started
+ Container convoy-madara-bravo-2  Started
+ Container convoy-madara-bravo-4  Started
+  waiting for pathfinder-alpha-1 (leader archive) healthy... ✓
+  waiting for pathfinder-bravo-1 (leader archive) healthy..... ✓
+
+═══════════════════════════════════════════════════════════════
+  Stack is up. Suggested next steps:
+═══════════════════════════════════════════════════════════════
+    ./DEVOPS/poc1/scripts/script2_deploy-l2.sh --swarm both
+    ./DEVOPS/poc1/scripts/script3_generate-drone-accounts.sh --swarm both
+    ./DEVOPS/poc1/scripts/script4_register-missions.sh --swarm both
+    python3 DEVOPS/poc1/scripts/script5_generate-mission.py --scenario both-safe
+    for swarm in alpha bravo; do
+        for did in 1 2 3 4 5; do
+            f=SIMULATOR/poc1/demo/scenarios/both-safe/${swarm}_${did}.json
+            [ -f "$f" ] && ./DEVOPS/poc1/scripts/script6_submit-telemetry.sh $swarm $did "$f"
+        done
+    done
+    
+
+docker run --rm --network convoy-l1 ghcr.io/foundry-rs/foundry:latest   -c cast call 0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0 advanceCount()(uint256) --rpc-url http://convoy-tls-devops:18545   
+  
+
+    
+
+docker run --rm --network convoy-l1 -v convoy-ship-d-key:/key --entrypoint sh ghcr.io/foundry-rs/foundry:latest -c  cast send 0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0 advance(uint256,uint256,uint256) 1 2 100 --rpc-url http://convoy-tls-devops:18545 --private-key $(cat /key/pk) --legacy  
+    
+
+════════════ [2/7] declare + deploy convoy_protocol on both Madaras ════════════
+[deploy-l2] deployer account: 0x055be462e718c4166d656d11f89e341115b8bc82389c3762a10eade04fcb225d (held in relay-ship volumes, not on host)
+[deploy-l2] importing deployer key into relay-ship volume convoy-ship-f-key (host never keeps it)
+WARNING: setting passwords via --password is generally considered insecure, as they will be stored in your shell history or other log files.
+
+======================================================================
+  Deploying convoy_protocol to convoy-madara-alpha  (swarm=alpha)
+  RPC: http://convoy-madara-alpha:9944/rpc/v0.8.1
+======================================================================
+[deploy-l2/alpha] computing class hash...
+[deploy-l2/alpha] class_hash: 0x064e71fde2f92fc0de62961df70b9c6e732ee608c33f43f153d9328d2f8dabb6
+[deploy-l2/alpha] declaring convoy_protocol...
+Transaction 0x07e88384f66bdf6b44f84a585aec5398cb13f1209a0276fdcb7a7bca98f34005 confirmed
+Class hash declared:
+0x064e71fde2f92fc0de62961df70b9c6e732ee608c33f43f153d9328d2f8dabb6
+[deploy-l2/alpha] waiting for class 0x064e71fde2f92fc0de62961df70b9c6e732ee608c33f43f153d9328d2f8dabb6 to be declared on-chain...
+[deploy-l2/alpha] class is declared ✓
+[deploy-l2/alpha] deploying contract...
+  constructor: l1_commander=0x5FbDB2315678afecb367f032d93F642f64180aa3
+Waiting for transaction 0x00dabcb9d4d2c38ebcf7dc55d3d33a1408028d77422b39ecb74042006ee01e75 to confirm...
+Transaction not confirmed yet...
+Transaction 0x00dabcb9d4d2c38ebcf7dc55d3d33a1408028d77422b39ecb74042006ee01e75 confirmed
+Contract deployed:
+0x039e9d78a6065abad45e1dd7249578a8e3dd40b200c59ab67749250de90c6510
+[deploy-l2/alpha] contract_addr: 0x039e9d78a6065abad45e1dd7249578a8e3dd40b200c59ab67749250de90c6510
+[deploy-l2/alpha] wrote SIMULATOR/poc1/demo/.tmp-l2/convoy_l2_alpha.env
+[deploy-l2/alpha] smoke test: safe_count(0) (expect 0x0)...
+[deploy-l2/alpha] smoke OK
+[deploy-l2] importing deployer key into relay-ship volume convoy-ship-b-key (host never keeps it)
+WARNING: setting passwords via --password is generally considered insecure, as they will be stored in your shell history or other log files.
+
+======================================================================
+  Deploying convoy_protocol to convoy-madara-bravo  (swarm=bravo)
+  RPC: http://convoy-madara-bravo:9944/rpc/v0.8.1
+======================================================================
+[deploy-l2/bravo] computing class hash...
+[deploy-l2/bravo] class_hash: 0x064e71fde2f92fc0de62961df70b9c6e732ee608c33f43f153d9328d2f8dabb6
+[deploy-l2/bravo] declaring convoy_protocol...
+0x064e71fde2f92fc0de62961df70b9c6e732ee608c33f43f153d9328d2f8dabb6
+Transaction 0x066c32d0315fb8705f7632ffec7ba8cdf9a25f190c453d812d53ff87bc55781a confirmed
+Class hash declared:
+[deploy-l2/bravo] waiting for class 0x064e71fde2f92fc0de62961df70b9c6e732ee608c33f43f153d9328d2f8dabb6 to be declared on-chain...
+[deploy-l2/bravo] class is declared ✓
+[deploy-l2/bravo] deploying contract...
+  constructor: l1_commander=0x5FbDB2315678afecb367f032d93F642f64180aa3
+Waiting for transaction 0x07068ff6c7d33398dbf0d793fd2e2423dd8dc1105c688acd1594847789618c85 to confirm...
+Transaction not confirmed yet...
+0x036fd420ef7ef290c9e90dcd28d22287285d5f393beb43985a8b6710af2e7a1b
+Transaction 0x07068ff6c7d33398dbf0d793fd2e2423dd8dc1105c688acd1594847789618c85 confirmed
+Contract deployed:
+[deploy-l2/bravo] contract_addr: 0x036fd420ef7ef290c9e90dcd28d22287285d5f393beb43985a8b6710af2e7a1b
+[deploy-l2/bravo] wrote SIMULATOR/poc1/demo/.tmp-l2/convoy_l2_bravo.env
+[deploy-l2/bravo] smoke test: safe_count(0) (expect 0x0)...
+[deploy-l2/bravo] smoke OK
+
+[deploy-l2] combined SIMULATOR/poc1/demo/.tmp-l2/convoy_l2.env:
+CONVOY_PROTOCOL_CLASS_HASH_ALPHA=0x064e71fde2f92fc0de62961df70b9c6e732ee608c33f43f153d9328d2f8dabb6
+CONVOY_PROTOCOL_ADDR_ALPHA=0x039e9d78a6065abad45e1dd7249578a8e3dd40b200c59ab67749250de90c6510
+CONVOY_PROTOCOL_CLASS_HASH_BRAVO=0x064e71fde2f92fc0de62961df70b9c6e732ee608c33f43f153d9328d2f8dabb6
+CONVOY_PROTOCOL_ADDR_BRAVO=0x036fd420ef7ef290c9e90dcd28d22287285d5f393beb43985a8b6710af2e7a1b
+ACCOUNT_ADDR=0x055be462e718c4166d656d11f89e341115b8bc82389c3762a10eade04fcb225d
+════════════ [3/7] 10 drone accounts + per-drone signer machines (auto-funded) ════════════
+
+======================================================================
+  Minting 5 drone accounts on convoy-madara-alpha
+  (deployer: account #1 at 0x055be462e718c4166d656d11f89e341115b8bc82389c3762a10eade04fcb225d)
+======================================================================
+[mint/alpha/1] minting key INSIDE convoy-machine-alpha-1 (host never sees it)
+WARNING: setting passwords via --password is generally considered insecure, as they will be stored in your shell history or other log files.
+[mint/alpha/1] deploying drone account... OK  addr=0x03f8a3730ee52c10c485acbb869cf6b37b7bbfd1b301174b98e8a457ab9ba678
+[mint/alpha/2] minting key INSIDE convoy-machine-alpha-2 (host never sees it)
+WARNING: setting passwords via --password is generally considered insecure, as they will be stored in your shell history or other log files.
+[mint/alpha/2] deploying drone account... OK  addr=0x031f9d6a37481d32bb41fb6d54c334b6be101e89e73d9ee791615cac98a57eab
+[mint/alpha/3] minting key INSIDE convoy-machine-alpha-3 (host never sees it)
+WARNING: setting passwords via --password is generally considered insecure, as they will be stored in your shell history or other log files.
+[mint/alpha/3] deploying drone account... OK  addr=0x05bafae67f7706cc3ccdc555b68106929eb24df585ac824cfb214d3dd35b113b
+[mint/alpha/4] minting key INSIDE convoy-machine-alpha-4 (host never sees it)
+WARNING: setting passwords via --password is generally considered insecure, as they will be stored in your shell history or other log files.
+[mint/alpha/4] deploying drone account... OK  addr=0x02c9a3bd17ded1e1b0e9e7e74e3c8f26bb293fbfd0cab412b0f35e1bb26cc672
+[mint/alpha/5] minting key INSIDE convoy-machine-alpha-5 (host never sees it)
+WARNING: setting passwords via --password is generally considered insecure, as they will be stored in your shell history or other log files.
+[mint/alpha/5] deploying drone account... OK  addr=0x02a43c537785fd62aa2766294c908abb36cb743a6d534b3e6ca2f79d0eb0fc93
+
+[mint/alpha] wrote SIMULATOR/poc1/demo/.tmp-l2/drones-alpha.env
+# Generated by generate-drone-accounts.sh — do not commit
+# Swarm: alpha    Madara: convoy-madara-alpha
+
+ALPHA_DRONE_1_ADDR=0x03f8a3730ee52c10c485acbb869cf6b37b7bbfd1b301174b98e8a457ab9ba678
+ALPHA_DRONE_1_PUBKEY=0x02a25a4bcd083277bcdf4a4c8e7aa9ebfb00a6b4336c1eea065a1b84605ca667
+ALPHA_DRONE_1_KEYSTORE=convoy-machine-alpha-1:/key/keystore.json
+
+ALPHA_DRONE_2_ADDR=0x031f9d6a37481d32bb41fb6d54c334b6be101e89e73d9ee791615cac98a57eab
+ALPHA_DRONE_2_PUBKEY=0x013b35f462aab224db835aa1f6618d1b557091fd69a024c3f0b3e6df3dea4670
+ALPHA_DRONE_2_KEYSTORE=convoy-machine-alpha-2:/key/keystore.json
+
+ALPHA_DRONE_3_ADDR=0x05bafae67f7706cc3ccdc555b68106929eb24df585ac824cfb214d3dd35b113b
+ALPHA_DRONE_3_PUBKEY=0x01cb032463f7e6e0fee0c2620b78e672a8ce3bdc4a47a75990fe9fa5c448efb7
+ALPHA_DRONE_3_KEYSTORE=convoy-machine-alpha-3:/key/keystore.json
+
+ALPHA_DRONE_4_ADDR=0x02c9a3bd17ded1e1b0e9e7e74e3c8f26bb293fbfd0cab412b0f35e1bb26cc672
+ALPHA_DRONE_4_PUBKEY=0x012431e1cc86ced0e541fc62bdb4cf8701316817838d70c356376e4e10472a78
+ALPHA_DRONE_4_KEYSTORE=convoy-machine-alpha-4:/key/keystore.json
+
+ALPHA_DRONE_5_ADDR=0x02a43c537785fd62aa2766294c908abb36cb743a6d534b3e6ca2f79d0eb0fc93
+ALPHA_DRONE_5_PUBKEY=0x05a6ddc03b085f0c574b274a05deec0819f74c5c369dc96aac5513b2ff5b800f
+ALPHA_DRONE_5_KEYSTORE=convoy-machine-alpha-5:/key/keystore.json
+
+
+[fund/alpha] funding 5 drones with 1000000000000000000 wei STRK + ETH each...
+  [1/5] 0x03f8a3730ee52c10c485acbb869cf6b37b7bbfd1b301174b98e8a457ab9ba678... OK
+  [2/5] 0x031f9d6a37481d32bb41fb6d54c334b6be101e89e73d9ee791615cac98a57eab... OK
+  [3/5] 0x05bafae67f7706cc3ccdc555b68106929eb24df585ac824cfb214d3dd35b113b... OK
+  [4/5] 0x02c9a3bd17ded1e1b0e9e7e74e3c8f26bb293fbfd0cab412b0f35e1bb26cc672... OK
+  [5/5] 0x02a43c537785fd62aa2766294c908abb36cb743a6d534b3e6ca2f79d0eb0fc93... OK
+
+======================================================================
+  Minting 5 drone accounts on convoy-madara-bravo
+  (deployer: account #1 at 0x055be462e718c4166d656d11f89e341115b8bc82389c3762a10eade04fcb225d)
+======================================================================
+[mint/bravo/1] minting key INSIDE convoy-machine-bravo-1 (host never sees it)
+WARNING: setting passwords via --password is generally considered insecure, as they will be stored in your shell history or other log files.
+[mint/bravo/1] deploying drone account... OK  addr=0x070f626d948326a6c0a65c902fa30ce2febe6bb8086cc5eda6e471762b566a12
+[mint/bravo/2] minting key INSIDE convoy-machine-bravo-2 (host never sees it)
+WARNING: setting passwords via --password is generally considered insecure, as they will be stored in your shell history or other log files.
+[mint/bravo/2] deploying drone account... OK  addr=0x06b01b0ca74de9bcb4aec53f814d0424dda6e3957295e6cda28615e65c5fac0a
+[mint/bravo/3] minting key INSIDE convoy-machine-bravo-3 (host never sees it)
+WARNING: setting passwords via --password is generally considered insecure, as they will be stored in your shell history or other log files.
+[mint/bravo/3] deploying drone account... OK  addr=0x043ed407d03b8166ac00eb57acba4fb0be983ac7fe710aed245142feff3c9d01
+[mint/bravo/4] minting key INSIDE convoy-machine-bravo-4 (host never sees it)
+WARNING: setting passwords via --password is generally considered insecure, as they will be stored in your shell history or other log files.
+[mint/bravo/4] deploying drone account... OK  addr=0x035bfb2c628026b012d02a4f71e2d5fc6cf2c44a2b92f047327987cf4364316e
+[mint/bravo/5] minting key INSIDE convoy-machine-bravo-5 (host never sees it)
+WARNING: setting passwords via --password is generally considered insecure, as they will be stored in your shell history or other log files.
+[mint/bravo/5] deploying drone account... OK  addr=0x013177994e264579040e3cefe361c080df08abd4a7664ba1a71c9ca6e18968cd
+
+[mint/bravo] wrote SIMULATOR/poc1/demo/.tmp-l2/drones-bravo.env
+# Generated by generate-drone-accounts.sh — do not commit
+# Swarm: bravo    Madara: convoy-madara-bravo
+
+BRAVO_DRONE_1_ADDR=0x070f626d948326a6c0a65c902fa30ce2febe6bb8086cc5eda6e471762b566a12
+BRAVO_DRONE_1_PUBKEY=0x01a40de98ee436f49ad8d9e4096860daf3d86364ed35ca602c8bafd971a4a987
+BRAVO_DRONE_1_KEYSTORE=convoy-machine-bravo-1:/key/keystore.json
+
+BRAVO_DRONE_2_ADDR=0x06b01b0ca74de9bcb4aec53f814d0424dda6e3957295e6cda28615e65c5fac0a
+BRAVO_DRONE_2_PUBKEY=0x003f232110a9b93f345f54ab9e19de5fadc23aa0189f397198ce29197173cdde
+BRAVO_DRONE_2_KEYSTORE=convoy-machine-bravo-2:/key/keystore.json
+
+BRAVO_DRONE_3_ADDR=0x043ed407d03b8166ac00eb57acba4fb0be983ac7fe710aed245142feff3c9d01
+BRAVO_DRONE_3_PUBKEY=0x022f59b7c79e9f56da770e566f58598f105cbc897ac47c9e247103aad97235e9
+BRAVO_DRONE_3_KEYSTORE=convoy-machine-bravo-3:/key/keystore.json
+
+BRAVO_DRONE_4_ADDR=0x035bfb2c628026b012d02a4f71e2d5fc6cf2c44a2b92f047327987cf4364316e
+BRAVO_DRONE_4_PUBKEY=0x035065a505f8ce2d2c3fec675b8a89923082e7e33db638601324ba0152aabf4c
+BRAVO_DRONE_4_KEYSTORE=convoy-machine-bravo-4:/key/keystore.json
+
+BRAVO_DRONE_5_ADDR=0x013177994e264579040e3cefe361c080df08abd4a7664ba1a71c9ca6e18968cd
+BRAVO_DRONE_5_PUBKEY=0x01ce53662bcd91f4d6b0e86aea15b10d5e396a300458a69e8534c3689de39473
+BRAVO_DRONE_5_KEYSTORE=convoy-machine-bravo-5:/key/keystore.json
+
+
+[fund/bravo] funding 5 drones with 1000000000000000000 wei STRK + ETH each...
+  [1/5] 0x070f626d948326a6c0a65c902fa30ce2febe6bb8086cc5eda6e471762b566a12... OK
+  [2/5] 0x06b01b0ca74de9bcb4aec53f814d0424dda6e3957295e6cda28615e65c5fac0a... OK
+  [3/5] 0x043ed407d03b8166ac00eb57acba4fb0be983ac7fe710aed245142feff3c9d01... OK
+  [4/5] 0x035bfb2c628026b012d02a4f71e2d5fc6cf2c44a2b92f047327987cf4364316e... OK
+  [5/5] 0x013177994e264579040e3cefe361c080df08abd4a7664ba1a71c9ca6e18968cd... OK
+════════════ [4/7] register missions (order ts_start=1796331030) ════════════
+[register/alpha]   area hash: 0x064771285d45e19f4f28a0e58c35ee0cc046e1ad8f1d5d58aede9fd2ba21c3c9
+
+[register/alpha] mission 1 on Registry 0x5FbDB2315678afecb367f032d93F642f64180aa3
+[register/alpha]   convoy_protocol L2 addr: 0x039e9d78a6065abad45e1dd7249578a8e3dd40b200c59ab67749250de90c6510
+[register/alpha]   drones: 0x03f8a3730ee52c10c485acbb869cf6b37b7bbfd1b301174b98e8a457ab9ba678 0x031f9d6a37481d32bb41fb6d54c334b6be101e89e73d9ee791615cac98a57eab 0x05bafae67f7706cc3ccdc555b68106929eb24df585ac824cfb214d3dd35b113b 0x02c9a3bd17ded1e1b0e9e7e74e3c8f26bb293fbfd0cab412b0f35e1bb26cc672 0x02a43c537785fd62aa2766294c908abb36cb743a6d534b3e6ca2f79d0eb0fc93
+[register/alpha] step 1a: Registry.setConvoyProtocolL2(1, 0x039e9d78a6065abad45e1dd7249578a8e3dd40b200c59ab67749250de90c6510)
+blobGasPrice         
+blobGasUsed          
+to                   0x5FbDB2315678afecb367f032d93F642f64180aa3
+[register/alpha] step 2: Registry.deploy(1, spec, drones, 1796331030)
+[register/alpha]   → also fires the real Starknet core sendMessageToL2(...) → L1→L2 open_mission
+blobGasPrice         
+blobGasUsed          
+to                   0x5FbDB2315678afecb367f032d93F642f64180aa3
+[register/alpha] step 2b: registered per-drone areas (droneAreas):
+[register/alpha]   drone 1: [xStart yStart width height coverTarget] = 150000000 [1.5e8] 370000000 [3.7e8] 2000000 [2e6] 10000000 [1e7] 1208925819614629174706175 [1.208e24] 
+[register/alpha]   drone 2: [xStart yStart width height coverTarget] = 152000000 [1.52e8] 370000000 [3.7e8] 2000000 [2e6] 10000000 [1e7] 1208925819614629174706175 [1.208e24] 
+[register/alpha]   drone 3: [xStart yStart width height coverTarget] = 154000000 [1.54e8] 370000000 [3.7e8] 2000000 [2e6] 10000000 [1e7] 1208925819614629174706175 [1.208e24] 
+[register/alpha]   drone 4: [xStart yStart width height coverTarget] = 156000000 [1.56e8] 370000000 [3.7e8] 2000000 [2e6] 10000000 [1e7] 1208925819614629174706175 [1.208e24] 
+[register/alpha]   drone 5: [xStart yStart width height coverTarget] = 158000000 [1.58e8] 370000000 [3.7e8] 2000000 [2e6] 10000000 [1e7] 1208925819614629174706175 [1.208e24] 
+[register/alpha] step 3: registering drone pubkeys on Verifier 0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+[register/alpha]   drone 1 → 0x02a25a4bcd083277bcdf4a4c8e7aa9ebfb00a6b4336c1eea065a1b84605ca667
+blobGasUsed          
+to                   0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+[register/alpha]   drone 2 → 0x013b35f462aab224db835aa1f6618d1b557091fd69a024c3f0b3e6df3dea4670
+blobGasUsed          
+to                   0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+[register/alpha]   drone 3 → 0x01cb032463f7e6e0fee0c2620b78e672a8ce3bdc4a47a75990fe9fa5c448efb7
+blobGasUsed          
+to                   0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+[register/alpha]   drone 4 → 0x012431e1cc86ced0e541fc62bdb4cf8701316817838d70c356376e4e10472a78
+blobGasUsed          
+to                   0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+[register/alpha]   drone 5 → 0x05a6ddc03b085f0c574b274a05deec0819f74c5c369dc96aac5513b2ff5b800f
+blobGasUsed          
+to                   0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+[register/alpha] step 4: setSwarmProgram(1, <program hash>)
+[register/alpha]   program hash: 0x00351585a9c543d178afff38c32d0c9c7ad610b9c2cf585f58d7754322ffbd11
+blobGasUsed          
+to                   0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+[register/alpha] OK
+[register/bravo]   area hash: 0x01357d84714d1596d85d4a968b8d24081e7de9f6f210529288e75f0e0aec659d
+
+[register/bravo] mission 2 on Registry 0x5FbDB2315678afecb367f032d93F642f64180aa3
+[register/bravo]   convoy_protocol L2 addr: 0x036fd420ef7ef290c9e90dcd28d22287285d5f393beb43985a8b6710af2e7a1b
+[register/bravo]   drones: 0x070f626d948326a6c0a65c902fa30ce2febe6bb8086cc5eda6e471762b566a12 0x06b01b0ca74de9bcb4aec53f814d0424dda6e3957295e6cda28615e65c5fac0a 0x043ed407d03b8166ac00eb57acba4fb0be983ac7fe710aed245142feff3c9d01 0x035bfb2c628026b012d02a4f71e2d5fc6cf2c44a2b92f047327987cf4364316e 0x013177994e264579040e3cefe361c080df08abd4a7664ba1a71c9ca6e18968cd
+[register/bravo] step 1a: Registry.setConvoyProtocolL2(2, 0x036fd420ef7ef290c9e90dcd28d22287285d5f393beb43985a8b6710af2e7a1b)
+blobGasPrice         
+blobGasUsed          
+to                   0x5FbDB2315678afecb367f032d93F642f64180aa3
+[register/bravo] step 2: Registry.deploy(2, spec, drones, 1796331030)
+[register/bravo]   → also fires the real Starknet core sendMessageToL2(...) → L1→L2 open_mission
+blobGasPrice         
+blobGasUsed          
+to                   0x5FbDB2315678afecb367f032d93F642f64180aa3
+[register/bravo] step 2b: registered per-drone areas (droneAreas):
+[register/bravo]   drone 1: [xStart yStart width height coverTarget] = 130000000 [1.3e8] 370000000 [3.7e8] 4000000 [4e6] 10000000 [1e7] 1099511627775 [1.099e12] 
+[register/bravo]   drone 2: [xStart yStart width height coverTarget] = 134000000 [1.34e8] 370000000 [3.7e8] 4000000 [4e6] 10000000 [1e7] 1099511627775 [1.099e12] 
+[register/bravo]   drone 3: [xStart yStart width height coverTarget] = 138000000 [1.38e8] 370000000 [3.7e8] 4000000 [4e6] 10000000 [1e7] 1099511627775 [1.099e12] 
+[register/bravo]   drone 4: [xStart yStart width height coverTarget] = 142000000 [1.42e8] 370000000 [3.7e8] 4000000 [4e6] 10000000 [1e7] 1099511627775 [1.099e12] 
+[register/bravo]   drone 5: [xStart yStart width height coverTarget] = 146000000 [1.46e8] 370000000 [3.7e8] 4000000 [4e6] 10000000 [1e7] 1099511627775 [1.099e12] 
+[register/bravo] step 3: registering drone pubkeys on Verifier 0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+[register/bravo]   drone 1 → 0x01a40de98ee436f49ad8d9e4096860daf3d86364ed35ca602c8bafd971a4a987
+blobGasUsed          
+to                   0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+[register/bravo]   drone 2 → 0x003f232110a9b93f345f54ab9e19de5fadc23aa0189f397198ce29197173cdde
+blobGasUsed          
+to                   0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+[register/bravo]   drone 3 → 0x022f59b7c79e9f56da770e566f58598f105cbc897ac47c9e247103aad97235e9
+blobGasUsed          
+to                   0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+[register/bravo]   drone 4 → 0x035065a505f8ce2d2c3fec675b8a89923082e7e33db638601324ba0152aabf4c
+blobGasUsed          
+to                   0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+[register/bravo]   drone 5 → 0x01ce53662bcd91f4d6b0e86aea15b10d5e396a300458a69e8534c3689de39473
+blobGasUsed          
+to                   0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+[register/bravo] step 4: setSwarmProgram(2, <program hash>)
+[register/bravo]   program hash: 0x035826c0014c86ae3c00049fe100e184a3056def9cbdc0913345c3fedd8b5aea
+blobGasUsed          
+to                   0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+[register/bravo] OK
+[register] missions anchored on L1 + L1→L2 open_mission sent through the real Starknet core
+[register] both swarms auto-consume open_mission via their own core (--sequencer L1 sync)
+════════════ [5/7] generate both-safe scenario ════════════
+[generate-mission] scenario=both-safe, seed=42
+[generate-mission] all 10 drones SAFE -> both swarm proofs verdict=1 -> principal certified -> ADVANCE
+  SIMULATOR/poc1/demo/scenarios/both-safe/alpha_1.json: n_cells=20 covered=20/20 blocks cov=1000/1000 max_p=6441 elapsed=143s path_pts=32 returned=True
+  SIMULATOR/poc1/demo/scenarios/both-safe/alpha_2.json: n_cells=20 covered=20/20 blocks cov=1000/1000 max_p=5979 elapsed=143s path_pts=32 returned=True
+  SIMULATOR/poc1/demo/scenarios/both-safe/alpha_3.json: n_cells=20 covered=20/20 blocks cov=1000/1000 max_p=6485 elapsed=143s path_pts=32 returned=True
+  SIMULATOR/poc1/demo/scenarios/both-safe/alpha_4.json: n_cells=20 covered=20/20 blocks cov=1000/1000 max_p=6316 elapsed=143s path_pts=32 returned=True
+  SIMULATOR/poc1/demo/scenarios/both-safe/alpha_5.json: n_cells=20 covered=20/20 blocks cov=1000/1000 max_p=6003 elapsed=143s path_pts=32 returned=True
+  SIMULATOR/poc1/demo/scenarios/both-safe/bravo_1.json: n_cells=10 covered=40/40 blocks cov=1000/1000 max_p=6458 elapsed=73s path_pts=22 returned=True
+  SIMULATOR/poc1/demo/scenarios/both-safe/bravo_2.json: n_cells=10 covered=40/40 blocks cov=1000/1000 max_p=5306 elapsed=73s path_pts=22 returned=True
+  SIMULATOR/poc1/demo/scenarios/both-safe/bravo_3.json: n_cells=10 covered=40/40 blocks cov=1000/1000 max_p=6282 elapsed=73s path_pts=22 returned=True
+  SIMULATOR/poc1/demo/scenarios/both-safe/bravo_4.json: n_cells=10 covered=40/40 blocks cov=1000/1000 max_p=6231 elapsed=73s path_pts=22 returned=True
+  SIMULATOR/poc1/demo/scenarios/both-safe/bravo_5.json: n_cells=10 covered=40/40 blocks cov=1000/1000 max_p=6191 elapsed=73s path_pts=22 returned=True
+════════════ [6/7] submit telemetry — 2 swarms × 5 drones ════════════
+[submit/alpha/1] signing telemetry commitment in convoy-machine-alpha-1...
+
+[submit/alpha/1] submitting telemetry
+  mission_id:  1
+  drone_id:    1
+  contract:    0x039e9d78a6065abad45e1dd7249578a8e3dd40b200c59ab67749250de90c6510
+  RPC:         http://convoy-madara-alpha:9944/rpc/v0.8.1
+  cells_file:  SIMULATOR/poc1/demo/scenarios/both-safe/alpha_1.json
+
+WARNING: setting keystore passwords via --password or env var is generally considered insecure, as they might be stored in your shell history or other log files.
+WARNING: the JSON-RPC endpoint you're using serves specs 0.8.1, which might be incompatible with the version 0.8.0 supported by this Starkli release for the `starknet_estimateFee` method. You might encounter errors.
+Invoke transaction: 0x07b955799fd240511688ae1966afdf1484c94910453f1b7597c8b76d68f5e894
+Waiting for transaction 0x07b955799fd240511688ae1966afdf1484c94910453f1b7597c8b76d68f5e894 to confirm...
+Transaction not confirmed yet...
+Transaction 0x07b955799fd240511688ae1966afdf1484c94910453f1b7597c8b76d68f5e894 confirmed
+[submit/alpha/2] signing telemetry commitment in convoy-machine-alpha-2...
+
+[submit/alpha/2] submitting telemetry
+  mission_id:  1
+  drone_id:    2
+  contract:    0x039e9d78a6065abad45e1dd7249578a8e3dd40b200c59ab67749250de90c6510
+  RPC:         http://convoy-madara-alpha:9944/rpc/v0.8.1
+  cells_file:  SIMULATOR/poc1/demo/scenarios/both-safe/alpha_2.json
+
+WARNING: setting keystore passwords via --password or env var is generally considered insecure, as they might be stored in your shell history or other log files.
+WARNING: the JSON-RPC endpoint you're using serves specs 0.8.1, which might be incompatible with the version 0.8.0 supported by this Starkli release for the `starknet_estimateFee` method. You might encounter errors.
+Invoke transaction: 0x05378333cb5378919f26ec57ccfb6484c7a12a7f1a373c8a73006c2a90cf4db2
+Waiting for transaction 0x05378333cb5378919f26ec57ccfb6484c7a12a7f1a373c8a73006c2a90cf4db2 to confirm...
+Transaction not confirmed yet...
+Transaction 0x05378333cb5378919f26ec57ccfb6484c7a12a7f1a373c8a73006c2a90cf4db2 confirmed
+[submit/alpha/3] signing telemetry commitment in convoy-machine-alpha-3...
+
+[submit/alpha/3] submitting telemetry
+  mission_id:  1
+  drone_id:    3
+  contract:    0x039e9d78a6065abad45e1dd7249578a8e3dd40b200c59ab67749250de90c6510
+  RPC:         http://convoy-madara-alpha:9944/rpc/v0.8.1
+  cells_file:  SIMULATOR/poc1/demo/scenarios/both-safe/alpha_3.json
+
+WARNING: setting keystore passwords via --password or env var is generally considered insecure, as they might be stored in your shell history or other log files.
+WARNING: the JSON-RPC endpoint you're using serves specs 0.8.1, which might be incompatible with the version 0.8.0 supported by this Starkli release for the `starknet_estimateFee` method. You might encounter errors.
+Invoke transaction: 0x03941857dce63a069eda462cc991dd9af89d2ed114d649d8b64960678f4223a8
+Waiting for transaction 0x03941857dce63a069eda462cc991dd9af89d2ed114d649d8b64960678f4223a8 to confirm...
+Transaction not confirmed yet...
+Transaction 0x03941857dce63a069eda462cc991dd9af89d2ed114d649d8b64960678f4223a8 confirmed
+[submit/alpha/4] signing telemetry commitment in convoy-machine-alpha-4...
+
+[submit/alpha/4] submitting telemetry
+  mission_id:  1
+  drone_id:    4
+  contract:    0x039e9d78a6065abad45e1dd7249578a8e3dd40b200c59ab67749250de90c6510
+  RPC:         http://convoy-madara-alpha:9944/rpc/v0.8.1
+  cells_file:  SIMULATOR/poc1/demo/scenarios/both-safe/alpha_4.json
+
+WARNING: setting keystore passwords via --password or env var is generally considered insecure, as they might be stored in your shell history or other log files.
+WARNING: the JSON-RPC endpoint you're using serves specs 0.8.1, which might be incompatible with the version 0.8.0 supported by this Starkli release for the `starknet_estimateFee` method. You might encounter errors.
+Invoke transaction: 0x01594d2fed04fce3816f6287fa7a485c38900a4e1d35b8e0387f08a0cacfdf63
+Waiting for transaction 0x01594d2fed04fce3816f6287fa7a485c38900a4e1d35b8e0387f08a0cacfdf63 to confirm...
+Transaction not confirmed yet...
+Transaction 0x01594d2fed04fce3816f6287fa7a485c38900a4e1d35b8e0387f08a0cacfdf63 confirmed
+[submit/alpha/5] signing telemetry commitment in convoy-machine-alpha-5...
+
+[submit/alpha/5] submitting telemetry
+  mission_id:  1
+  drone_id:    5
+  contract:    0x039e9d78a6065abad45e1dd7249578a8e3dd40b200c59ab67749250de90c6510
+  RPC:         http://convoy-madara-alpha:9944/rpc/v0.8.1
+  cells_file:  SIMULATOR/poc1/demo/scenarios/both-safe/alpha_5.json
+
+WARNING: setting keystore passwords via --password or env var is generally considered insecure, as they might be stored in your shell history or other log files.
+WARNING: the JSON-RPC endpoint you're using serves specs 0.8.1, which might be incompatible with the version 0.8.0 supported by this Starkli release for the `starknet_estimateFee` method. You might encounter errors.
+Invoke transaction: 0x05e9d53aca77a2a79530c3fad0f728bb3f4efa729679e185de45ac073ce37055
+Waiting for transaction 0x05e9d53aca77a2a79530c3fad0f728bb3f4efa729679e185de45ac073ce37055 to confirm...
+Transaction not confirmed yet...
+Transaction 0x05e9d53aca77a2a79530c3fad0f728bb3f4efa729679e185de45ac073ce37055 confirmed
+[submit/bravo/1] signing telemetry commitment in convoy-machine-bravo-1...
+
+[submit/bravo/1] submitting telemetry
+  mission_id:  2
+  drone_id:    1
+  contract:    0x036fd420ef7ef290c9e90dcd28d22287285d5f393beb43985a8b6710af2e7a1b
+  RPC:         http://convoy-madara-bravo:9944/rpc/v0.8.1
+  cells_file:  SIMULATOR/poc1/demo/scenarios/both-safe/bravo_1.json
+
+WARNING: setting keystore passwords via --password or env var is generally considered insecure, as they might be stored in your shell history or other log files.
+WARNING: the JSON-RPC endpoint you're using serves specs 0.8.1, which might be incompatible with the version 0.8.0 supported by this Starkli release for the `starknet_estimateFee` method. You might encounter errors.
+Invoke transaction: 0x05e87b69463b895b703c9039d495908848aedf45a3f282e831a95212afc7ac77
+Waiting for transaction 0x05e87b69463b895b703c9039d495908848aedf45a3f282e831a95212afc7ac77 to confirm...
+Transaction not confirmed yet...
+Transaction 0x05e87b69463b895b703c9039d495908848aedf45a3f282e831a95212afc7ac77 confirmed
+[submit/bravo/2] signing telemetry commitment in convoy-machine-bravo-2...
+
+[submit/bravo/2] submitting telemetry
+  mission_id:  2
+  drone_id:    2
+  contract:    0x036fd420ef7ef290c9e90dcd28d22287285d5f393beb43985a8b6710af2e7a1b
+  RPC:         http://convoy-madara-bravo:9944/rpc/v0.8.1
+  cells_file:  SIMULATOR/poc1/demo/scenarios/both-safe/bravo_2.json
+
+WARNING: setting keystore passwords via --password or env var is generally considered insecure, as they might be stored in your shell history or other log files.
+WARNING: the JSON-RPC endpoint you're using serves specs 0.8.1, which might be incompatible with the version 0.8.0 supported by this Starkli release for the `starknet_estimateFee` method. You might encounter errors.
+Invoke transaction: 0x0639f9967fc55273df54f6c522dce6638f020e8cf1c0f9aba3aece1fef90767e
+Waiting for transaction 0x0639f9967fc55273df54f6c522dce6638f020e8cf1c0f9aba3aece1fef90767e to confirm...
+Transaction not confirmed yet...
+Transaction 0x0639f9967fc55273df54f6c522dce6638f020e8cf1c0f9aba3aece1fef90767e confirmed
+[submit/bravo/3] signing telemetry commitment in convoy-machine-bravo-3...
+
+[submit/bravo/3] submitting telemetry
+  mission_id:  2
+  drone_id:    3
+  contract:    0x036fd420ef7ef290c9e90dcd28d22287285d5f393beb43985a8b6710af2e7a1b
+  RPC:         http://convoy-madara-bravo:9944/rpc/v0.8.1
+  cells_file:  SIMULATOR/poc1/demo/scenarios/both-safe/bravo_3.json
+
+WARNING: setting keystore passwords via --password or env var is generally considered insecure, as they might be stored in your shell history or other log files.
+WARNING: the JSON-RPC endpoint you're using serves specs 0.8.1, which might be incompatible with the version 0.8.0 supported by this Starkli release for the `starknet_estimateFee` method. You might encounter errors.
+Invoke transaction: 0x07d21ab13f52650c9e734132a174fb11fd9bcb06219ba89c2df5667471712cb7
+Waiting for transaction 0x07d21ab13f52650c9e734132a174fb11fd9bcb06219ba89c2df5667471712cb7 to confirm...
+Transaction not confirmed yet...
+Transaction 0x07d21ab13f52650c9e734132a174fb11fd9bcb06219ba89c2df5667471712cb7 confirmed
+[submit/bravo/4] signing telemetry commitment in convoy-machine-bravo-4...
+
+[submit/bravo/4] submitting telemetry
+  mission_id:  2
+  drone_id:    4
+  contract:    0x036fd420ef7ef290c9e90dcd28d22287285d5f393beb43985a8b6710af2e7a1b
+  RPC:         http://convoy-madara-bravo:9944/rpc/v0.8.1
+  cells_file:  SIMULATOR/poc1/demo/scenarios/both-safe/bravo_4.json
+
+WARNING: setting keystore passwords via --password or env var is generally considered insecure, as they might be stored in your shell history or other log files.
+WARNING: the JSON-RPC endpoint you're using serves specs 0.8.1, which might be incompatible with the version 0.8.0 supported by this Starkli release for the `starknet_estimateFee` method. You might encounter errors.
+Invoke transaction: 0x0545ba947ed9d8ee8b46eaaafb51f0f1fb1be90cffff07d2f31fc17e9ac8d640
+Waiting for transaction 0x0545ba947ed9d8ee8b46eaaafb51f0f1fb1be90cffff07d2f31fc17e9ac8d640 to confirm...
+Transaction not confirmed yet...
+Transaction 0x0545ba947ed9d8ee8b46eaaafb51f0f1fb1be90cffff07d2f31fc17e9ac8d640 confirmed
+[submit/bravo/5] signing telemetry commitment in convoy-machine-bravo-5...
+
+[submit/bravo/5] submitting telemetry
+  mission_id:  2
+  drone_id:    5
+  contract:    0x036fd420ef7ef290c9e90dcd28d22287285d5f393beb43985a8b6710af2e7a1b
+  RPC:         http://convoy-madara-bravo:9944/rpc/v0.8.1
+  cells_file:  SIMULATOR/poc1/demo/scenarios/both-safe/bravo_5.json
+
+WARNING: setting keystore passwords via --password or env var is generally considered insecure, as they might be stored in your shell history or other log files.
+WARNING: the JSON-RPC endpoint you're using serves specs 0.8.1, which might be incompatible with the version 0.8.0 supported by this Starkli release for the `starknet_estimateFee` method. You might encounter errors.
+Invoke transaction: 0x0224f64e7214dbe03b51523e1fec7c60d273f7219cea34866e0ffd3af28547ac
+Waiting for transaction 0x0224f64e7214dbe03b51523e1fec7c60d273f7219cea34866e0ffd3af28547ac to confirm...
+Transaction not confirmed yet...
+Transaction 0x0224f64e7214dbe03b51523e1fec7c60d273f7219cea34866e0ffd3af28547ac confirmed
+════════════ [7/8] prove both swarms (sequential, isolated splits) ════════════
+[prove/alpha] fetch 5-drone swarm telemetry from L2 (0x039e9d78a6065abad45e1dd7249578a8e3dd40b200c59ab67749250de90c6510)
+[fetch] mission 1: zone_x=150000000 zone_y=370000000 coverage_min=950 p_min=7000 window=360 ts_start=1796331030
+[fetch]  drone 1: 20 cells, pubkey=0x02a25a4bcd083277bcdf4a4c8e7aa9ebfb00a6b4336c1eea065a1b84605ca667
+[fetch]  drone 2: 20 cells, pubkey=0x013b35f462aab224db835aa1f6618d1b557091fd69a024c3f0b3e6df3dea4670
+[fetch]  drone 3: 20 cells, pubkey=0x01cb032463f7e6e0fee0c2620b78e672a8ce3bdc4a47a75990fe9fa5c448efb7
+[fetch]  drone 4: 20 cells, pubkey=0x012431e1cc86ced0e541fc62bdb4cf8701316817838d70c356376e4e10472a78
+[fetch]  drone 5: 20 cells, pubkey=0x05a6ddc03b085f0c574b274a05deec0819f74c5c369dc96aac5513b2ff5b800f
+[fetch] wrote /proofs/program_input.json (5 drones)
+[prove/alpha] trigger swarm proof + L1 submission on convoy-prover-api-alpha
+[prove/alpha] proving started — follow it with:
+    docker logs -f convoy-prover-api-alpha
+[prove/bravo] fetch 5-drone swarm telemetry from L2 (0x036fd420ef7ef290c9e90dcd28d22287285d5f393beb43985a8b6710af2e7a1b)
+[fetch] mission 2: zone_x=130000000 zone_y=370000000 coverage_min=950 p_min=7000 window=360 ts_start=1796331030
+[fetch]  drone 1: 10 cells, pubkey=0x01a40de98ee436f49ad8d9e4096860daf3d86364ed35ca602c8bafd971a4a987
+[fetch]  drone 2: 10 cells, pubkey=0x003f232110a9b93f345f54ab9e19de5fadc23aa0189f397198ce29197173cdde
+[fetch]  drone 3: 10 cells, pubkey=0x022f59b7c79e9f56da770e566f58598f105cbc897ac47c9e247103aad97235e9
+[fetch]  drone 4: 10 cells, pubkey=0x035065a505f8ce2d2c3fec675b8a89923082e7e33db638601324ba0152aabf4c
+[fetch]  drone 5: 10 cells, pubkey=0x01ce53662bcd91f4d6b0e86aea15b10d5e396a300458a69e8534c3689de39473
+[fetch] wrote /proofs/program_input.json (5 drones)
+[prove/bravo] trigger swarm proof + L1 submission on convoy-prover-api-bravo
+[prove/bravo] proving started — follow it with:
+    docker logs -f convoy-prover-api-bravo
+════════════ [8/8] wait for L1 dual-safe verdict → commander advances ════════════
+[advance] waiting for BOTH swarm proofs to settle on L1 (Registry.isDualSafe(1,2))…
+[advance] L1 settlement:
+    isMissionSafe(1)  = true
+    isMissionSafe(2)  = true
+    isDualSafe(1,2) = true
+    advanceCount (before)   = 0
+[advance] dual-safe — commander ordering ADVANCE (speed 100, CommandLog 0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0)
+blobGasPrice         
+blobGasUsed          
+to                   0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0
+[advance] advanceCount (after) = 1
+[advance] DONE — convoy dual-safe + commander advanced (advanceCount 0 → 1).
+
+════════════ PoC1 launched ════════════
+If step 8 advanced: both swarm proofs verified on L1, convoy dual-safe, commander issued ADVANCE.
+If it held: proving + L1 submission are still running ASYNC in the prover containers.
+Re-check / finish manually:
+    docker logs -f convoy-prover-api-alpha / -bravo   # proving + submission
+    bash DEVOPS/poc1/scripts/script8_advance.sh        # re-run the wait→advance when ready

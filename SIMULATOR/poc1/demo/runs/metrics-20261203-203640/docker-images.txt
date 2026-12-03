@@ -1,0 +1,22 @@
+IMAGE                                                     ID             DISK USAGE   CONTENT SIZE   EXTRA
+alpine:3.20                                               d9e853e87e55       12.2MB         3.71MB        
+alpine:latest                                             f59abe656b69         13MB         3.94MB        
+amir20/dozzle:latest                                      2875e3c1f31f       83.8MB         20.4MB        
+convoy-cairo-builder:latest                               b1d81ef65fcb        2.9GB          778MB        
+convoy-devops:latest                                      3bcf29fdc67d        319MB         83.3MB        
+convoy-prover-api-roe:latest                              33ea934f495e        790MB          184MB        
+convoy-prover-api:latest                                  f448078ec371        790MB          184MB        
+convoy-submitter-offline-check:latest                     eba84b9c003a       4.96GB         1.11GB        
+curlimages/curl:latest                                    58adaa4e8dca       35.4MB         10.7MB        
+eqlabs/pathfinder:v0.21.3                                 c5f842f7e44a        494MB          116MB        
+ethereum/solc:0.6.12                                      78af473cce0f       12.8MB         3.57MB        
+ghcr.io/foundry-rs/foundry:latest                         0c00cb0bda1a        786MB          241MB        
+ghcr.io/madara-alliance/bootstrapper-v2:nightly-b185bb3   867190721fa1        183MB         42.1MB        
+ghcr.io/madara-alliance/madara:v0.9.1                     8646b75c8e33        490MB          117MB        
+hello-world:latest                                        c567b231f656       25.9kB         9.49kB        
+hyperledger/besu:26.7.1                                   5c319f8f5f34        883MB          320MB        
+moby/buildkit:buildx-stable-1                             baf6138eb8c3        366MB          115MB   U    
+python:3.11-slim                                          9534e5a8e315        200MB         50.7MB        
+rust:1.88-bookworm                                        af306cfa71d9       2.17GB          569MB        
+rust:latest                                               a8a5f0a1e5fe       2.33GB          610MB        
+scarb-2.6.3:latest                                        e7920434ce0c        446MB          126MB        

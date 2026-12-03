@@ -27,6 +27,8 @@ services:
     restart: "no"
     environment:
       HOST_REPO_ROOT: ${HOST_REPO_ROOT}
+      CONVOY_SCENARIO: ${CONVOY_SCENARIO:-both-safe}
+      CONVOY_METRICS_DIR: ${CONVOY_METRICS_DIR:-}
       # script1's health checks run from inside this container, so point them at
       # the host-published L1 RPC instead of localhost:
       URL: "http://host.docker.internal:8545"

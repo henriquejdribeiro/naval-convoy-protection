@@ -28,6 +28,8 @@ case "${REPO_ROOT}" in
   *)        HOST_REPO_ROOT="${REPO_ROOT}" ;;
 esac
 printf 'HOST_REPO_ROOT=%s\n' "${HOST_REPO_ROOT}" > DEVOPS/poc1/.env
+printf 'CONVOY_SCENARIO=%s\n' "${CONVOY_SCENARIO:-both-safe}" >> DEVOPS/poc1/.env
+printf 'CONVOY_METRICS_DIR=%s\n' "${CONVOY_METRICS_DIR:-}" >> DEVOPS/poc1/.env
 
 # The pipeline (run inside convoy-devops) launches sibling containers from the
 # convoy-cairo-builder image (starkli/scarb) — it must already be built on the host.
