@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
 """
 fetch_l2_swarm.py (PoC2/RoE) — pull the kill-chain records out of roe_protocol on
-Madara and build the base program_input.json roe_verify.cairo consumes.
+Madara and build the COMPLETE program_input.json roe_verify.cairo consumes.
 
-Read from L2 (the witness comes from the chain):
-  RoE spec + geometry   get_mission            (once)
+Everything the proof needs is read from L2 (the witness comes from the chain):
+  RoE spec + geometry   get_mission                         (once)
   track records         n_tracks / get_track
   intercept point       get_intercept
   BDA point             get_bda
-The node signatures/nonces/pubkeys are NOT on L2 — they are appended by the
-prove-time signing round (sign_roe.py in each node machine; see script7).
+  node pubkeys          get_pubkey (detector/leader/interceptor)
+  node signatures       get_track_sig / get_classify_sig /
+                        get_engage_sig / get_bda_sig
+
+Each node signs its own record AT SUBMIT TIME (script6) and the signature +
+nonce are stored on L2, so this fetch is pure read — there is NO prove-time
+signing round. roe_verify.cairo re-derives each signed message from the fetched
+fields and verifies the fetched ECDSA signatures in-circuit.
 
 Usage (inside the prover image — it has starkli):
     python3 fetch_l2_swarm.py --rpc http://convoy-madara-roe:9944/rpc/v0.8.1 \
@@ -58,12 +64,26 @@ def main() -> int:
         a, b, c, d, e = starkli_call(RPC, C, "get_track", [str(pid), str(seq)])[:5]
         cx.append(a); cy.append(b); cl.append(c); iff.append(d); ts.append(e)
 
+    # per-track detector signatures (stored on L2 at submit)
+    t_nonce, t_sig_r, t_sig_s = [], [], []
+    for seq in range(n):
+        nn, rr, ss = starkli_call(RPC, C, "get_track_sig", [str(pid), str(seq)])[:3]
+        t_nonce.append(nn); t_sig_r.append(rr); t_sig_s.append(ss)
+
     ix, iy = starkli_call(RPC, C, "get_intercept", [str(pid)])[:2]
     bx, by = starkli_call(RPC, C, "get_bda", [str(pid)])[:2]
-    print(f"[fetch] procedure {pid}: {n} tracks, intercept=({ix},{iy}), bda=({bx},{by})")
+
+    # node pubkeys + the leader/interceptor/bda signatures (all from L2)
+    det_pk    = starkli_call(RPC, C, "get_pubkey", [str(pid), "1"])[0]
+    leader_pk = starkli_call(RPC, C, "get_pubkey", [str(pid), "2"])[0]
+    int_pk    = starkli_call(RPC, C, "get_pubkey", [str(pid), "3"])[0]
+    l_nonce, l_r, l_s = starkli_call(RPC, C, "get_classify_sig", [str(pid)])[:3]
+    e_nonce, e_r, e_s = starkli_call(RPC, C, "get_engage_sig",   [str(pid)])[:3]
+    b_nonce, b_r, b_s = starkli_call(RPC, C, "get_bda_sig",      [str(pid)])[:3]
+    print(f"[fetch] procedure {pid}: {n} tracks, intercept=({ix},{iy}), bda=({bx},{by}) — sigs from L2")
 
     out = {
-        "_source":        "L2 (Madara) — roe_protocol kill-chain records via starkli",
+        "_source":        "L2 (Madara) — roe_protocol kill-chain records + signatures via starkli",
         "_contract":      C,
         "procedure_id":   pid,
         "asset_x":        asset_x,
@@ -74,15 +94,21 @@ def main() -> int:
         "min_tracks":     min_tracks,
         "intercept_tol":  intercept_tol,
         "n_tracks":       n,
-        "tracks":         {"cx": cx, "cy": cy, "closing": cl, "iff": iff, "ts": ts},
+        "tracks":         {"cx": cx, "cy": cy, "closing": cl, "iff": iff, "ts": ts,
+                           "t_nonce": t_nonce, "t_sig_r": t_sig_r, "t_sig_s": t_sig_s},
         "intercept_x":    ix,
         "intercept_y":    iy,
         "bda_x":          bx,
         "bda_y":          by,
-        # det_/leader_/int_ {nonce,pubkey,sig_r,sig_s} appended by script7's signing round.
+        "det_pubkey":     det_pk,
+        "leader_pubkey":  leader_pk,
+        "int_pubkey":     int_pk,
+        "leader_nonce":   l_nonce, "leader_sig_r": l_r, "leader_sig_s": l_s,
+        "int_nonce":      e_nonce, "int_sig_r":    e_r, "int_sig_s":    e_s,
+        "bda_nonce":      b_nonce, "bda_sig_r":    b_r, "bda_sig_s":    b_s,
     }
     json.dump(out, open(args.output, "w"), indent=2)
-    print(f"[fetch] wrote {args.output} (base; signatures pending)")
+    print(f"[fetch] wrote {args.output} (complete — tracks + sigs; no prove-time signing)")
     return 0
 
 

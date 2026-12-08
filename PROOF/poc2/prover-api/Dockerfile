@@ -51,7 +51,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 # Runtime deps + official cairo-lang 0.14.0.1: provides cairo-compile, cairo-run,
 # and the Python crypto (pedersen_hash, sign, private_to_stark_key) that
-# sign_telemetry.py and the Cairo verify stdlib rely on.
+# sign_roe.py and the Cairo verify stdlib rely on.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-pip python3-dev \
         libgmp-dev libgmp10 libdw1 libelf1\

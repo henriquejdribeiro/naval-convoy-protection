@@ -40,7 +40,8 @@ func read_track(dst: felt*, n: felt, idx: felt, key_id: felt) {
         return ();
     }
     %{
-        keymap = {0: 'cx', 1: 'cy', 2: 'closing', 3: 'iff', 4: 'ts'}
+        keymap = {0: 'cx', 1: 'cy', 2: 'closing', 3: 'iff', 4: 'ts',
+                  5: 't_nonce', 6: 't_sig_r', 7: 't_sig_s'}
         memory[ids.dst + ids.idx] = program_input['tracks'][keymap[ids.key_id]][ids.idx]
     %}
     return read_track(dst, n, idx + 1, key_id);
@@ -49,44 +50,42 @@ func read_track(dst: felt*, n: felt, idx: felt, key_id: felt) {
 // Per-track RoE evaluation + Pedersen chain over the tracks. No freshness gate.
 // Returns (hostile_count, tracks_hash). Note: (c - asset)^2 in the field equals
 // the true integer square (since (p-k)^2 ≡ k^2 and k^2 < p), so no sign handling.
-func process_tracks{pedersen_ptr: HashBuiltin*, range_check_ptr}(
+func process_tracks{pedersen_ptr: HashBuiltin*, range_check_ptr, ecdsa_ptr: SignatureBuiltin*}(
     cx: felt*, cy: felt*, cl: felt*, iff: felt*, ts: felt*,
+    tn: felt*, tr: felt*, tsg: felt*,
     n: felt, idx: felt,
-    asset_x: felt, asset_y: felt, excl2: felt, closing_min: felt,
-    iff_required: felt,
-    hostile_acc: felt, hash_acc: felt,
-) -> (hostile: felt, tracks_hash: felt) {
+    asset_x: felt, asset_y: felt, excl2: felt, closing_min: felt, iff_required: felt,
+    det_pubkey: felt,
+    hostile_acc: felt, sh_acc: felt,
+) -> (hostile: felt, sh: felt) {
     if (idx == n) {
-        return (hostile=hostile_acc, tracks_hash=hash_acc);
+        return (hostile=hostile_acc, sh=sh_acc);
     }
-
-    // inside exclusion: (contact - asset)^2 <= excl^2
     let dx = cx[idx] - asset_x;
     let dy = cy[idx] - asset_y;
     let d2 = dx * dx + dy * dy;
-    let inside = is_le(d2, excl2);
-
-    // closing >= closing_min
-    let fast = is_le(closing_min, cl[idx]);
-
-    // no-IFF violation = iff_required AND (iff == 0)
-    assert iff[idx] * (iff[idx] - 1) = 0;             // iff is boolean
+    let area = is_le(d2, excl2);
+    let velocity = is_le(closing_min, cl[idx]);
+    assert iff[idx] * (iff[idx] - 1) = 0;
     let iff_absent = 1 - iff[idx];
-    let violation = iff_required * iff_absent;
+    let identification = iff_required * iff_absent;
+    let hostile = area * velocity * identification;
 
-    let hostile = inside * fast * violation;          // 0/1
-
-    // Pedersen-chain (cx, cy, closing, iff, ts) — ts committed, not time-gated
-    let (h1) = hash2{hash_ptr=pedersen_ptr}(hash_acc, cx[idx]);
-    let (h2) = hash2{hash_ptr=pedersen_ptr}(h1, cy[idx]);
-    let (h3) = hash2{hash_ptr=pedersen_ptr}(h2, cl[idx]);
-    let (h4) = hash2{hash_ptr=pedersen_ptr}(h3, iff[idx]);
-    let (h5) = hash2{hash_ptr=pedersen_ptr}(h4, ts[idx]);
+    // per-track signed message = chain(cx,cy,closing,iff,ts, nonce) — verify with detector key
+    let (a1) = hash2{hash_ptr=pedersen_ptr}(0, cx[idx]);
+    let (a2) = hash2{hash_ptr=pedersen_ptr}(a1, cy[idx]);
+    let (a3) = hash2{hash_ptr=pedersen_ptr}(a2, cl[idx]);
+    let (a4) = hash2{hash_ptr=pedersen_ptr}(a3, iff[idx]);
+    let (a5) = hash2{hash_ptr=pedersen_ptr}(a4, ts[idx]);
+    let (m)  = hash2{hash_ptr=pedersen_ptr}(a5, tn[idx]);
+    verify_ecdsa_signature{ecdsa_ptr=ecdsa_ptr}(
+        message=m, public_key=det_pubkey, signature_r=tr[idx], signature_s=tsg[idx]);
+    let (sh) = hash2{hash_ptr=pedersen_ptr}(sh_acc, m);
 
     return process_tracks(
-        cx, cy, cl, iff, ts, n, idx + 1,
-        asset_x, asset_y, excl2, closing_min, iff_required,
-        hostile_acc + hostile, h5,
+        cx, cy, cl, iff, ts, tn, tr, tsg, n, idx + 1,
+        asset_x, asset_y, excl2, closing_min, iff_required, det_pubkey,
+        hostile_acc + hostile, sh,
     );
 }
 
@@ -116,76 +115,88 @@ func main{output_ptr: felt*, pedersen_ptr: HashBuiltin*, range_check_ptr, ecdsa_
     %}
     assert iff_required * (iff_required - 1) = 0;     // boolean
 
-    // ── read the track arrays ──
+    // ── read the track arrays (fields + per-track detector sig) ──
     let (cx: felt*)  = alloc();
     let (cy: felt*)  = alloc();
     let (cl: felt*)  = alloc();
     let (iff: felt*) = alloc();
     let (ts: felt*)  = alloc();
+    let (tn: felt*)  = alloc();
+    let (tr: felt*)  = alloc();
+    let (tsg: felt*) = alloc();
     read_track(cx,  n_tracks, 0, 0);
     read_track(cy,  n_tracks, 0, 1);
     read_track(cl,  n_tracks, 0, 2);
     read_track(iff, n_tracks, 0, 3);
     read_track(ts,  n_tracks, 0, 4);
+    read_track(tn,  n_tracks, 0, 5);
+    read_track(tr,  n_tracks, 0, 6);
+    read_track(tsg, n_tracks, 0, 7);
 
     let excl2 = excl_radius * excl_radius;
 
-    let (hostile_count, tracks_hash) = process_tracks(
-        cx, cy, cl, iff, ts, n_tracks, 0,
-        asset_x, asset_y, excl2, closing_min, iff_required,
+    // ── node identities + their L2-stored signatures ──
+    local bda_x;
+    local bda_y;
+    local intercept_x;
+    local intercept_y;
+    local det_pubkey;
+    local leader_pubkey;
+    local int_pubkey;
+    local leader_nonce;
+    local leader_sig_r;
+    local leader_sig_s;
+    local int_nonce;
+    local int_sig_r;
+    local int_sig_s;
+    local bda_nonce;
+    local bda_sig_r;
+    local bda_sig_s;
+    %{
+        ids.bda_x = program_input['bda_x']; ids.bda_y = program_input['bda_y']
+        ids.intercept_x = program_input['intercept_x']; ids.intercept_y = program_input['intercept_y']
+        ids.det_pubkey = program_input['det_pubkey']
+        ids.leader_pubkey = program_input['leader_pubkey']
+        ids.int_pubkey = program_input['int_pubkey']
+        ids.leader_nonce = program_input['leader_nonce']
+        ids.leader_sig_r = program_input['leader_sig_r']; ids.leader_sig_s = program_input['leader_sig_s']
+        ids.int_nonce = program_input['int_nonce']
+        ids.int_sig_r = program_input['int_sig_r']; ids.int_sig_s = program_input['int_sig_s']
+        ids.bda_nonce = program_input['bda_nonce']
+        ids.bda_sig_r = program_input['bda_sig_r']; ids.bda_sig_s = program_input['bda_sig_s']
+    %}
+
+    // per-track detector sigs verified here; sh_tracks folds the track messages
+    let (hostile_count, sh_tracks) = process_tracks(
+        cx, cy, cl, iff, ts, tn, tr, tsg, n_tracks, 0,
+        asset_x, asset_y, excl2, closing_min, iff_required, det_pubkey,
         0, 0,
     );
 
-    // ── node commitments + in-circuit ECDSA identity binding ──
-    local bda_x;
-    local bda_y;
-    local det_nonce;
-    local det_pubkey;
-    local det_sig_r;
-    local det_sig_s;
-    local leader_nonce;
-    local leader_pubkey;
-    local leader_sig_r;
-    local leader_sig_s;
-    local intercept_x;
-    local intercept_y;
-    local int_nonce;
-    local int_pubkey;
-    local int_sig_r;
-    local int_sig_s;
-    %{
-        ids.bda_x = program_input['bda_x']; ids.bda_y = program_input['bda_y']
-        ids.det_nonce = program_input['det_nonce']; ids.det_pubkey = program_input['det_pubkey']
-        ids.det_sig_r = program_input['det_sig_r']; ids.det_sig_s = program_input['det_sig_s']
-        ids.leader_nonce = program_input['leader_nonce']; ids.leader_pubkey = program_input['leader_pubkey']
-        ids.leader_sig_r = program_input['leader_sig_r']; ids.leader_sig_s = program_input['leader_sig_s']
-        ids.intercept_x = program_input['intercept_x']; ids.intercept_y = program_input['intercept_y']
-        ids.int_nonce = program_input['int_nonce']; ids.int_pubkey = program_input['int_pubkey']
-        ids.int_sig_r = program_input['int_sig_r']; ids.int_sig_s = program_input['int_sig_s']
-    %}
-
-    // detector: H_det = Pedersen(tracks_hash, bda_x, bda_y, det_nonce)
-    let (hd1) = hash2{hash_ptr=pedersen_ptr}(tracks_hash, bda_x);
-    let (hd2) = hash2{hash_ptr=pedersen_ptr}(hd1, bda_y);
-    let (H_det) = hash2{hash_ptr=pedersen_ptr}(hd2, det_nonce);
+    // leader: m_leader = chain(procedure_id, leader_nonce)
+    let (lm1) = hash2{hash_ptr=pedersen_ptr}(0, procedure_id);
+    let (m_leader) = hash2{hash_ptr=pedersen_ptr}(lm1, leader_nonce);
     verify_ecdsa_signature{ecdsa_ptr=ecdsa_ptr}(
-        message=H_det, public_key=det_pubkey, signature_r=det_sig_r, signature_s=det_sig_s);
+        message=m_leader, public_key=leader_pubkey, signature_r=leader_sig_r, signature_s=leader_sig_s);
 
-    // leader: H_led = Pedersen(tracks_hash, leader_nonce) — attests it classified on these tracks
-    let (H_led) = hash2{hash_ptr=pedersen_ptr}(tracks_hash, leader_nonce);
+    // interceptor: m_int = chain(intercept_x, intercept_y, int_nonce)
+    let (im1) = hash2{hash_ptr=pedersen_ptr}(0, intercept_x);
+    let (im2) = hash2{hash_ptr=pedersen_ptr}(im1, intercept_y);
+    let (m_int) = hash2{hash_ptr=pedersen_ptr}(im2, int_nonce);
     verify_ecdsa_signature{ecdsa_ptr=ecdsa_ptr}(
-        message=H_led, public_key=leader_pubkey, signature_r=leader_sig_r, signature_s=leader_sig_s);
+        message=m_int, public_key=int_pubkey, signature_r=int_sig_r, signature_s=int_sig_s);
 
-    // interceptor: H_int = Pedersen(tracks_hash, intercept_x, intercept_y, int_nonce)
-    let (hi1) = hash2{hash_ptr=pedersen_ptr}(tracks_hash, intercept_x);
-    let (hi2) = hash2{hash_ptr=pedersen_ptr}(hi1, intercept_y);
-    let (H_int) = hash2{hash_ptr=pedersen_ptr}(hi2, int_nonce);
+    // detector BDA: m_bda = chain(bda_x, bda_y, bda_nonce) — detector key
+    let (bm1) = hash2{hash_ptr=pedersen_ptr}(0, bda_x);
+    let (bm2) = hash2{hash_ptr=pedersen_ptr}(bm1, bda_y);
+    let (m_bda) = hash2{hash_ptr=pedersen_ptr}(bm2, bda_nonce);
     verify_ecdsa_signature{ecdsa_ptr=ecdsa_ptr}(
-        message=H_int, public_key=int_pubkey, signature_r=int_sig_r, signature_s=int_sig_s);
+        message=m_bda, public_key=det_pubkey, signature_r=bda_sig_r, signature_s=bda_sig_s);
 
-    // swarm_hash = Pedersen(H_det, H_led, H_int)
-    let (ch1) = hash2{hash_ptr=pedersen_ptr}(H_det, H_led);
-    let (swarm_hash) = hash2{hash_ptr=pedersen_ptr}(ch1, H_int);
+    // swarm_hash = fold(track messages) then leader, interceptor, bda
+    let (s1) = hash2{hash_ptr=pedersen_ptr}(sh_tracks, m_leader);
+    let (s2) = hash2{hash_ptr=pedersen_ptr}(s1, m_int);
+    let (swarm_hash) = hash2{hash_ptr=pedersen_ptr}(s2, m_bda);
 
     // ── RoE verdicts ──
     // engage_authorised: n_tracks >= min_tracks AND at least one hostile track

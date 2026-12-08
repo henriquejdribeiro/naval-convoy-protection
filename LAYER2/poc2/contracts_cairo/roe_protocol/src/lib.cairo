@@ -47,19 +47,16 @@ pub trait IRoeProtocol<TContractState> {
     fn submit_track(
         ref self: TContractState, mission_id: felt252, seq: u32,
         contact_x: u32, contact_y: u32, closing: u32, iff: u8, ts: u64,
-        pubkey: felt252, sig_r: felt252, sig_s: felt252,
+        pubkey: felt252, nonce: felt252, sig_r: felt252, sig_s: felt252,   // + nonce
     );
-    /// LEADER → classify HOSTILE once ≥ min_tracks reports (incl. a hostile one) are held.
     fn classify(ref self: TContractState, mission_id: felt252,
-                pubkey: felt252, sig_r: felt252, sig_s: felt252);
-    /// INTERCEPTOR → commit the effector (missile) at the predicted intercept point.
+                pubkey: felt252, nonce: felt252, sig_r: felt252, sig_s: felt252);   // + nonce
     fn engage(ref self: TContractState, mission_id: felt252,
               intercept_x: u32, intercept_y: u32, ts: u64,
-              pubkey: felt252, sig_r: felt252, sig_s: felt252);
-    /// DETECTOR → BDA: a sound kill iff the last contact dies inside the envelope,
-    /// within intercept_tol of the intercept point.
+              pubkey: felt252, nonce: felt252, sig_r: felt252, sig_s: felt252);     // + nonce
     fn assess_bda(ref self: TContractState, mission_id: felt252,
-                  last_x: u32, last_y: u32, ts: u64);
+                  last_x: u32, last_y: u32, ts: u64,
+                  nonce: felt252, sig_r: felt252, sig_s: felt252);   // detector signs the BDA now
 
     // views
     fn get_mission(self: @TContractState, mission_id: felt252) -> RoeSpec;
@@ -72,6 +69,12 @@ pub trait IRoeProtocol<TContractState> {
     fn get_track(self: @TContractState, mission_id: felt252, seq: u32) -> (u32, u32, u32, u8, u64);
     fn get_intercept(self: @TContractState, mission_id: felt252) -> (u32, u32);
     fn get_bda(self: @TContractState, mission_id: felt252) -> (u32, u32);
+
+    // + sig getters (nonce, r, s)
+    fn get_track_sig(self: @TContractState, mission_id: felt252, seq: u32) -> (felt252, felt252, felt252);
+    fn get_classify_sig(self: @TContractState, mission_id: felt252) -> (felt252, felt252, felt252);
+    fn get_engage_sig(self: @TContractState, mission_id: felt252) -> (felt252, felt252, felt252);
+    fn get_bda_sig(self: @TContractState, mission_id: felt252) -> (felt252, felt252, felt252);
 }
 
 #[starknet::contract]
@@ -104,6 +107,19 @@ mod ROEProtocol {
         effector_addr:   Map<felt252, ContractAddress>, // the missile account the interceptor committed
         bda_x:           Map<felt252, u32>,
         bda_y:           Map<felt252, u32>,
+
+        track_nonce:    Map<felt252, felt252>,   // encode_track_key(mid,seq) → nonce/r/s
+        track_sig_r:    Map<felt252, felt252>,
+        track_sig_s:    Map<felt252, felt252>,
+        classify_nonce: Map<felt252, felt252>,   // mid → nonce/r/s
+        classify_sig_r: Map<felt252, felt252>,
+        classify_sig_s: Map<felt252, felt252>,
+        engage_nonce:   Map<felt252, felt252>,
+        engage_sig_r:   Map<felt252, felt252>,
+        engage_sig_s:   Map<felt252, felt252>,
+        bda_nonce:      Map<felt252, felt252>,
+        bda_sig_r:      Map<felt252, felt252>,
+        bda_sig_s:      Map<felt252, felt252>,
 
         eng_authorised:  Map<felt252, bool>,
         neutralised:     Map<felt252, bool>,
@@ -159,7 +175,7 @@ mod ROEProtocol {
         fn submit_track(
             ref self: ContractState, mission_id: felt252, seq: u32,
             contact_x: u32, contact_y: u32, closing: u32, iff: u8, ts: u64,
-            pubkey: felt252, sig_r: felt252, sig_s: felt252,
+            pubkey: felt252, nonce: felt252, sig_r: felt252, sig_s: felt252,
         ) {
             assert(self.mission_exists.read(mission_id), 'mission not deployed');
             let spec = self.missions.read(mission_id);
@@ -181,6 +197,9 @@ mod ROEProtocol {
             self.track_ts.write(tkey, ts);
             self.n_tracks.write(mission_id, count + 1_u32);
             self.node_pubkey.write(dkey, pubkey);
+            self.track_nonce.write(tkey, nonce);
+            self.track_sig_r.write(tkey, sig_r);
+            self.track_sig_s.write(tkey, sig_s);
 
             // RoE evaluation on this report
             let inside = inside_circle(contact_x, contact_y, spec.asset_x, spec.asset_y, spec.excl_radius);
@@ -194,7 +213,7 @@ mod ROEProtocol {
         }
 
         fn classify(ref self: ContractState, mission_id: felt252,
-                    pubkey: felt252, sig_r: felt252, sig_s: felt252) {
+                    pubkey: felt252, nonce: felt252, sig_r: felt252, sig_s: felt252) {
             assert(self.mission_exists.read(mission_id), 'mission not deployed');
             let spec = self.missions.read(mission_id);
             let lkey = encode_node_key(mission_id, NODE_LEADER);
@@ -208,12 +227,15 @@ mod ROEProtocol {
 
             self.eng_authorised.write(mission_id, true);
             self.node_pubkey.write(lkey, pubkey);
+            self.classify_nonce.write(mission_id, nonce);
+            self.classify_sig_r.write(mission_id, sig_r);
+            self.classify_sig_s.write(mission_id, sig_s);
             self.emit(EngageAuthorised { mission_id, hostile_tracks: self.hostile_tracks.read(mission_id) });
         }
 
         fn engage(ref self: ContractState, mission_id: felt252,
                   intercept_x: u32, intercept_y: u32, ts: u64,
-                  pubkey: felt252, sig_r: felt252, sig_s: felt252) {
+                  pubkey: felt252, nonce: felt252, sig_r: felt252, sig_s: felt252) {
             assert(self.eng_authorised.read(mission_id), 'not authorised');
             let ikey = encode_node_key(mission_id, NODE_INTERCEPTOR);
             assert(get_caller_address() == self.node_addr.read(ikey), 'not the interceptor');
@@ -225,11 +247,15 @@ mod ROEProtocol {
             self.effector_addr.write(mission_id, self.node_addr.read(encode_node_key(mission_id, NODE_MISSILE)));
             self.engaged.write(mission_id, true);
             self.node_pubkey.write(ikey, pubkey);
+            self.engage_nonce.write(mission_id, nonce);
+            self.engage_sig_r.write(mission_id, sig_r);
+            self.engage_sig_s.write(mission_id, sig_s);
             self.emit(Engaged { mission_id, intercept_x, intercept_y });
         }
 
         fn assess_bda(ref self: ContractState, mission_id: felt252,
-                      last_x: u32, last_y: u32, ts: u64) {
+                      last_x: u32, last_y: u32, ts: u64,
+                      nonce: felt252, sig_r: felt252, sig_s: felt252) {
             assert(self.engaged.read(mission_id), 'not engaged');
             let spec = self.missions.read(mission_id);
             let dkey = encode_node_key(mission_id, NODE_DETECTOR);
@@ -244,6 +270,9 @@ mod ROEProtocol {
 
             self.bda_x.write(mission_id, last_x);
             self.bda_y.write(mission_id, last_y);
+            self.bda_nonce.write(mission_id, nonce);
+            self.bda_sig_r.write(mission_id, sig_r);
+            self.bda_sig_s.write(mission_id, sig_s);
 
             self.neutralised.write(mission_id, true);
             if self.eng_authorised.read(mission_id) && !self.l1_emitted.read(mission_id) {
@@ -276,6 +305,21 @@ mod ROEProtocol {
         }
         fn get_bda(self: @ContractState, mission_id: felt252) -> (u32, u32) {
             (self.bda_x.read(mission_id), self.bda_y.read(mission_id))
+        }
+
+        // ── signature getters (nonce, r, s) ─────────────────────────────────────────
+        fn get_track_sig(self: @ContractState, mission_id: felt252, seq: u32) -> (felt252, felt252, felt252) {
+            let k = encode_track_key(mission_id, seq);
+            (self.track_nonce.read(k), self.track_sig_r.read(k), self.track_sig_s.read(k))
+        }
+        fn get_classify_sig(self: @ContractState, mission_id: felt252) -> (felt252, felt252, felt252) {
+            (self.classify_nonce.read(mission_id), self.classify_sig_r.read(mission_id), self.classify_sig_s.read(mission_id))
+        }
+        fn get_engage_sig(self: @ContractState, mission_id: felt252) -> (felt252, felt252, felt252) {
+            (self.engage_nonce.read(mission_id), self.engage_sig_r.read(mission_id), self.engage_sig_s.read(mission_id))
+        }
+        fn get_bda_sig(self: @ContractState, mission_id: felt252) -> (felt252, felt252, felt252) {
+            (self.bda_nonce.read(mission_id), self.bda_sig_r.read(mission_id), self.bda_sig_s.read(mission_id))
         }
     }
 

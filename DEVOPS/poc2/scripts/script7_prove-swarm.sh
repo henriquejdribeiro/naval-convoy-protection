@@ -28,45 +28,27 @@ docker ps --format '{{.Names}}' | grep -qx "${PROVER}" \
 CONV=$(grep -E "^ROE_PROTOCOL_ADDR=" "${L2_ENV}" | cut -d= -f2 | tr -d ' ')
 [ -z "${CONV}" ] && { echo "[prove] no ROE_PROTOCOL_ADDR in ${L2_ENV}"; exit 1; }
 
-# ── 1. fetch the kill-chain records from L2 → base program_input.json ────────
-echo "[prove] fetch RoE kill-chain records from L2 (${CONV})"
+# ── 1. fetch the kill-chain records + signatures from L2 → program_input.json ─
+echo "[prove] fetch RoE kill-chain records + signatures from L2 (${CONV})"
 MSYS_NO_PATHCONV=1 docker exec "${PROVER}" python3 /app/fetch_l2_swarm.py \
     --rpc "${RPC_URL}" --contract "${CONV}" \
     --procedure_id "${PROCEDURE_ID}" \
     --output /proofs/program_input.json
 
-# ── 2. signing round: each node attests the swarm commitment in its machine ──
-echo "[prove] signing round (keys never leave the node machines)"
-BASE=$(MSYS_NO_PATHCONV=1 docker exec "${PROVER}" cat /proofs/program_input.json)
-sign_role() {  # $1 machine  $2 role
-    docker ps --format '{{.Names}}' | grep -qx "$1" || { echo "[prove] machine $1 not running" >&2; return 1; }
-    printf '%s' "${BASE}" | MSYS_NO_PATHCONV=1 docker exec -i "$1" \
-        python3 /app/sign_roe.py --role "$2" --input /dev/stdin \
-            --keystore /key/keystore.json --password "${KEYSTORE_PWD}"
-}
-DET_JSON=$(sign_role convoy-machine-detector    detector)
-LED_JSON=$(sign_role convoy-machine-leader      leader)
-INT_JSON=$(sign_role convoy-machine-interceptor interceptor)
-for v in DET_JSON LED_JSON INT_JSON; do
-    [ -z "${!v}" ] && { echo "[prove] ${v} empty — signing failed"; exit 1; }
-done
-
-# ── 3. merge the three attestations into program_input.json (in the prover) ──
-echo "[prove] merging attestations into program_input.json"
-MSYS_NO_PATHCONV=1 docker exec -i "${PROVER}" python3 - "${DET_JSON}" "${LED_JSON}" "${INT_JSON}" <<'PY'
-import json, sys
+# ── 2. sanity: the fetched input already carries the 3 node sigs (no re-sign) ─
+MSYS_NO_PATHCONV=1 docker exec "${PROVER}" python3 - <<'PY'
+import json
 pi = json.load(open('/proofs/program_input.json'))
-for a in sys.argv[1:4]:
-    pi.update(json.loads(a))
-json.dump(pi, open('/proofs/program_input.json', 'w'), indent=2)
-need = ['det_sig_r', 'leader_sig_r', 'int_sig_r', 'det_pubkey', 'leader_pubkey', 'int_pubkey']
-missing = [k for k in need if k not in pi]
+need = ['det_pubkey','leader_pubkey','int_pubkey',
+        'leader_sig_r','int_sig_r','bda_sig_r']
+missing = [k for k in need if k not in pi] + \
+          (['tracks.t_sig_r'] if 't_sig_r' not in pi.get('tracks', {}) else [])
 if missing:
-    raise SystemExit(f"[prove] program_input missing {missing}")
-print("[prove] program_input.json complete (tracks + bda + intercept + 3 signatures)")
+    raise SystemExit(f"[prove] program_input missing {missing} — did script6 sign at submit?")
+print("[prove] program_input.json complete (tracks + bda + intercept + L2 signatures)")
 PY
 
-# ── 4. trigger prove + submit (entrypoint watch loop) ────────────────────────
+# ── 3. trigger prove + submit (entrypoint watch loop) ────────────────────────
 echo "[prove] trigger Stone proof + RoeVerifier.registerRoeProof on ${PROVER}"
 MSYS_NO_PATHCONV=1 docker exec "${PROVER}" sh -c "echo roe > /proofs/prove_trigger"
 echo "[prove] proving started — follow it with:   docker logs -f ${PROVER}"
