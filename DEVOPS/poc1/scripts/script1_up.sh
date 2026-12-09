@@ -172,11 +172,9 @@ echo "    alpha relay=${ALPHA_RELAY_ADDR}  bravo relay=${BRAVO_RELAY_ADDR}  comm
 
 export NODES="node1 node2 node3 node4 node5 node1b node2b node3b node4b node5b shipd shipf shipb devops"
 
-# ── Mint + seal per-node TLS certs (devops = CA) BEFORE the mesh ──────────
-# Each convoy-tls-<node> volume gets ONLY its own <node>.pem + ca.crt; the CA
-# private key stays sealed in the convoy-tls-ca vault. Idempotent.
-echo "[factory] minting + sealing per-node TLS certs"
-bash "${REPO_ROOT}/DEVOPS/poc1/factory/make-certs.sh"
+# ── TLS own Mints ──────────
+echo "[factory] ensuring per-node cert volumes exist (nodes self-enroll on boot)"
+for N in $NODES; do docker volume create "convoy-tls-$N" >/dev/null; done
 
 # Fund the fresh signers from the owner (genesis-funded; the fresh addrs aren't
 # in genesis alloc). Gas is free here, but bootstrapper setup-base MOVES value
@@ -244,7 +242,21 @@ for var in REGISTRY_ADDR CONVOY_VERIFIER_ADDR COMMAND_LOG_ADDR; do
 done
 
 # Bring up just ship D's + devops's TLS edges before the deploy, so the deploy-l1 service can reach the Besu RPC through the TLS mesh.
-docker compose --project-directory . -f LAYER1/poc1/docker-compose.l1.yml -f LAYER1/poc1/docker-compose.tls.yml -f DEVOPS/poc1/docker-compose.devops.yml --profile tls up -d convoy-tls-shipd convoy-tls-devops
+docker compose --project-directory . -f LAYER1/poc1/docker-compose.l1.yml -f LAYER1/poc1/docker-compose.tls.yml -f DEVOPS/poc1/docker-compose.devops.yml --profile tls up -d convoy-factory convoy-tls-shipd convoy-tls-devops
+
+# Self-enrolling sidecars need a few seconds to keygen + fetch-cert + start stunnel
+# (the old pre-sealed-cert model had certs ready instantly). Wait for the
+# devops->shipd mTLS tunnel to actually answer before any step that uses it.
+echo "  waiting for devops->shipd mTLS tunnel (convoy-tls-devops:18545)"
+tunnel_ready=false
+for i in $(seq 1 60); do
+    if MSYS_NO_PATHCONV=1 docker run --rm --network convoy-l1 --entrypoint cast "${FOUNDRY_IMG}" \
+         block-number --rpc-url http://convoy-tls-devops:18545 >/dev/null 2>&1; then
+        echo "  ✓ mTLS tunnel ready"; tunnel_ready=true; break
+    fi
+    printf '.'; sleep 2
+done
+${tunnel_ready} || { echo "  ✗ mTLS tunnel not ready after 120s"; exit 1; }
 
 if ${already_deployed}; then
     echo "  L1 contracts already deployed at the local.env addresses — skipping."

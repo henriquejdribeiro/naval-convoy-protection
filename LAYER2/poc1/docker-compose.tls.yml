@@ -5,7 +5,7 @@
 x-convoy-tls: &convoy-tls
   image: alpine:3.20
   profiles: ["tls"]
-  entrypoint: ["sh","-c","apk add --no-cache stunnel >/dev/null && exec sh /convoy-tls-entrypoint.sh"]
+  entrypoint: ["sh","-c","apk add --no-cache stunnel openssl curl >/dev/null && until curl -fsS http://convoy-factory:8888/healthz >/dev/null 2>&1; do echo '[tls] waiting for convoy-factory...'; sleep 2; done && NODE_NAME=$$NODE sh /node/keygen.sh >/dev/null && NODE_NAME=$$NODE sh /node/fetch-cert.sh && exec sh /convoy-tls-entrypoint.sh"]
   networks: [convoy-l1]
   restart: unless-stopped
 
@@ -14,41 +14,41 @@ services:
   convoy-tls-node1: { <<: *convoy-tls, container_name: convoy-tls-node1,
     environment: { NODE: node1,
       SERVER_TUNNELS: "9444:convoy-madara-alpha:9944 8443:convoy-madara-alpha:8080" },
-    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-node1:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "./LAYER2/poc1/node:/node:ro", "convoy-tls-node1:/tls"] }
 
   # ---------- Alpha: followers 2..5 (client to own leader node1) ----------
   convoy-tls-node2: { <<: *convoy-tls, container_name: convoy-tls-node2,
     environment: { NODE: node2, CLIENT_TUNNELS: "9944:convoy-tls-node1:9444 8080:convoy-tls-node1:8443" },
-    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-node2:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "./LAYER2/poc1/node:/node:ro", "convoy-tls-node2:/tls"] }
   convoy-tls-node3: { <<: *convoy-tls, container_name: convoy-tls-node3,
     environment: { NODE: node3, CLIENT_TUNNELS: "9944:convoy-tls-node1:9444 8080:convoy-tls-node1:8443" },
-    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-node3:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "./LAYER2/poc1/node:/node:ro", "convoy-tls-node3:/tls"] }
   convoy-tls-node4: { <<: *convoy-tls, container_name: convoy-tls-node4,
     environment: { NODE: node4, CLIENT_TUNNELS: "9944:convoy-tls-node1:9444 8080:convoy-tls-node1:8443" },
-    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-node4:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "./LAYER2/poc1/node:/node:ro", "convoy-tls-node4:/tls"] }
   convoy-tls-node5: { <<: *convoy-tls, container_name: convoy-tls-node5,
     environment: { NODE: node5, CLIENT_TUNNELS: "9944:convoy-tls-node1:9444 8080:convoy-tls-node1:8443" },
-    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-node5:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "./LAYER2/poc1/node:/node:ro", "convoy-tls-node5:/tls"] }
 
   # ---------- Bravo: leader ----------
   convoy-tls-node1b: { <<: *convoy-tls, container_name: convoy-tls-node1b,
     environment: { NODE: node1b,
       SERVER_TUNNELS: "9444:convoy-madara-bravo:9944 8443:convoy-madara-bravo:8080" },
-    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-node1b:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "./LAYER2/poc1/node:/node:ro", "convoy-tls-node1b:/tls"] }
 
   # ---------- Bravo: followers 2..5 (client to own leader node1b) ----------
   convoy-tls-node2b: { <<: *convoy-tls, container_name: convoy-tls-node2b,
     environment: { NODE: node2b, CLIENT_TUNNELS: "9944:convoy-tls-node1b:9444 8080:convoy-tls-node1b:8443" },
-    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-node2b:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "./LAYER2/poc1/node:/node:ro", "convoy-tls-node2b:/tls"] }
   convoy-tls-node3b: { <<: *convoy-tls, container_name: convoy-tls-node3b,
     environment: { NODE: node3b, CLIENT_TUNNELS: "9944:convoy-tls-node1b:9444 8080:convoy-tls-node1b:8443" },
-    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-node3b:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "./LAYER2/poc1/node:/node:ro", "convoy-tls-node3b:/tls"] }
   convoy-tls-node4b: { <<: *convoy-tls, container_name: convoy-tls-node4b,
     environment: { NODE: node4b, CLIENT_TUNNELS: "9944:convoy-tls-node1b:9444 8080:convoy-tls-node1b:8443" },
-    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-node4b:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "./LAYER2/poc1/node:/node:ro", "convoy-tls-node4b:/tls"] }
   convoy-tls-node5b: { <<: *convoy-tls, container_name: convoy-tls-node5b,
     environment: { NODE: node5b, CLIENT_TUNNELS: "9944:convoy-tls-node1b:9444 8080:convoy-tls-node1b:8443" },
-    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "convoy-tls-node5b:/tls:ro"] }
+    volumes: ["./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro", "./LAYER2/poc1/node:/node:ro", "convoy-tls-node5b:/tls"] }
 
   # ---------- App-side overrides (point cross-node apps at their local convoy-tls) ----------
   machine-alpha-2: { environment: { STARKNET_RPC: "http://convoy-tls-node2:9944/rpc/v0.8.1" } }
