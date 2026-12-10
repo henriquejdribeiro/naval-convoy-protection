@@ -150,9 +150,29 @@ services:
     networks:
       - convoy-l1
 
+  # ── convoy-deployer-protocol — the FACTORY's L2 provisioner (--profile deploy-l2).
+  #    Standing cairo-builder actor holding the factory's OWN deployer account
+  #    (Madara genesis #1, self-seeded into convoy-deployer-protocol-key — never
+  #    on host). script2 execs /node/deploy-protocol.sh here, once per swarm, to
+  #    declare + deploy convoy_protocol BEFORE the convoy sails. The relay ships
+  #    (convoy-deployer-alpha/bravo, slice 3b) later provision drone accounts.
+  convoy-deployer-protocol:
+    image: convoy-cairo-builder:latest
+    container_name: convoy-deployer-protocol
+    profiles: ["deploy-l2"]
+    entrypoint: ["sleep", "infinity"]
+    volumes:
+      - ./DEVOPS/poc1/node:/node:ro
+      - ./LAYER2/poc1/contracts_cairo/convoy_protocol/target:/target:ro
+      - convoy-deployer-protocol-key:/key
+    networks: [convoy-l1]
+    restart: unless-stopped
+
+
 volumes:
     convoy-tls-ca: { name: convoy-tls-ca }
     convoy-tls-devops: { external: true, name: convoy-tls-devops }
     convoy-devops-key: { external: true, name: convoy-devops-key }
+    convoy-deployer-protocol-key: { name: convoy-deployer-protocol-key }
 networks:
     convoy-l1: { external: true }
