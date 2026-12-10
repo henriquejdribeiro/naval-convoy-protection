@@ -193,6 +193,37 @@ services:
       convoy-l1:
         ipv4_address: 172.28.0.16
 
+  # Relay-ship provisioners — ship F (alpha) / ship B (bravo) as each swarm's
+  # L2 account provisioner. Standing cairo-builder actors holding the swarm's
+  # OWN deployer account (Madara genesis #1, self-seeded into their own key vol,
+  # never on host). script3 execs /node/deploy-drone.sh + /node/fund-drones.sh
+  # here to deploy + fund the drones on their Madara. Drone key-mint stays in
+  # each drone machine; these only run the deployer-signed txs.
+  convoy-deployer-alpha:
+    image: convoy-cairo-builder:latest
+    container_name: convoy-deployer-alpha
+    hostname: convoy-deployer-alpha
+    depends_on: [ship-f]
+    entrypoint: ["sleep", "infinity"]
+    volumes:
+      - ./LAYER1/poc1/node:/node:ro
+      - deployer-alpha-key:/key
+    networks:
+      - convoy-l1
+
+  convoy-deployer-bravo:
+    image: convoy-cairo-builder:latest
+    container_name: convoy-deployer-bravo
+    hostname: convoy-deployer-bravo
+    depends_on: [ship-b]
+    entrypoint: ["sleep", "infinity"]
+    volumes:
+      - ./LAYER1/poc1/node:/node:ro
+      - deployer-bravo-key:/key
+    networks:
+      - convoy-l1
+
+
 volumes:
   ship-a-data:
   ship-b-data:
@@ -218,6 +249,10 @@ volumes:
     name: convoy-ship-e-node
   ship-f-node:
     name: convoy-ship-f-node
+  deployer-alpha-key:
+    name: convoy-deployer-alpha-key
+  deployer-bravo-key:
+    name: convoy-deployer-bravo-key
 
 networks:
   convoy-l1:
