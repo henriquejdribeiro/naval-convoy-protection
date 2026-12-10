@@ -13,6 +13,23 @@ x-besu-base: &besu-base
 
 services:
 
+  # Commander actor — the L1 twin of the L2 drone machines. A standing
+  # container that OWNS the commander's submit capability: it holds the
+  # commander key (convoy-ship-d-key) + cast, composes+signs ADVANCE itself,
+  # and broadcasts through its OWN node (ship-D Besu). script8 only triggers it
+  # (docker exec /node/advance.sh) — no operator signs on the commander's behalf.
+  convoy-commander:
+    image: ghcr.io/foundry-rs/foundry:latest
+    container_name: convoy-commander
+    hostname: convoy-commander
+    depends_on: [ship-d]
+    entrypoint: ["sleep", "infinity"]
+    volumes:
+      - ./LAYER1/poc1/node:/node:ro
+      - ship-d-key:/key          # commander key (/key/pk) — signs ADVANCE
+    networks:
+      - convoy-l1
+
   ship-a:
     <<: *besu-base
     container_name: convoy-ship-a
