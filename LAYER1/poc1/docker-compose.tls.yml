@@ -13,13 +13,12 @@ services:
     image: alpine:3.20
     container_name: convoy-tls-shipd          # == cert SAN; clients checkHost this exact name
     profiles: ["tls"]
-    entrypoint: ["sh","-c","apk add --no-cache stunnel openssl curl >/dev/null && until curl -fsS http://convoy-factory:8888/healthz >/dev/null 2>&1; do echo '[tls] waiting for convoy-factory...'; sleep 2; done && NODE_NAME=$$NODE sh /node/keygen.sh >/dev/null && NODE_NAME=$$NODE sh /node/fetch-cert.sh && exec sh /convoy-tls-entrypoint.sh"]
+    entrypoint: ["sh","-c","apk add --no-cache stunnel openssl curl >/dev/null && until curl -fsS http://convoy-factory:8888/healthz >/dev/null 2>&1; do echo '[tls] waiting for convoy-factory...'; sleep 2; done && NODE_NAME=$$NODE sh /node/keygen.sh >/dev/null && NODE_NAME=$$NODE sh /node/fetch-cert.sh && exec sh /node/convoy-tls-entrypoint.sh"]
     environment:
       NODE: shipd                              # loads /tls/shipd.pem (SAN convoy-tls-shipd)
       SERVER_TUNNELS: "8545:ship-d:8545"       # accept TLS :8545 → plaintext ship-d:8545 (commander)
     volumes:
-      - ./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro
-      - ./LAYER2/poc1/node:/node:ro
+      - ./LAYER1/poc1/node:/node:ro
       - convoy-tls-shipd:/tls
     networks: [convoy-l1]
     restart: unless-stopped
@@ -28,13 +27,12 @@ services:
     image: alpine:3.20
     container_name: convoy-tls-shipf          # == cert SAN; the alpha leader checkHosts this
     profiles: ["tls"]
-    entrypoint: ["sh","-c","apk add --no-cache stunnel openssl curl >/dev/null && until curl -fsS http://convoy-factory:8888/healthz >/dev/null 2>&1; do echo '[tls] waiting for convoy-factory...'; sleep 2; done && NODE_NAME=$$NODE sh /node/keygen.sh >/dev/null && NODE_NAME=$$NODE sh /node/fetch-cert.sh && exec sh /convoy-tls-entrypoint.sh"]
+    entrypoint: ["sh","-c","apk add --no-cache stunnel openssl curl >/dev/null && until curl -fsS http://convoy-factory:8888/healthz >/dev/null 2>&1; do echo '[tls] waiting for convoy-factory...'; sleep 2; done && NODE_NAME=$$NODE sh /node/keygen.sh >/dev/null && NODE_NAME=$$NODE sh /node/fetch-cert.sh && exec sh /node/convoy-tls-entrypoint.sh"]
     environment:
       NODE: shipf                              # loads /tls/shipf.pem (SAN convoy-tls-shipf)
       SERVER_TUNNELS: "8545:ship-f:8545 9000:convoy-submitter-alpha:9000"  # accept TLS :8545 → plaintext ship-f:8545 (alpha relay)
     volumes:
-      - ./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro
-      - ./LAYER2/poc1/node:/node:ro
+      - ./LAYER1/poc1/node:/node:ro
       - convoy-tls-shipf:/tls
     networks: [convoy-l1]
     restart: unless-stopped
@@ -43,13 +41,12 @@ services:
     image: alpine:3.20
     container_name: convoy-tls-shipb          # == cert SAN; the bravo leader checkHosts this
     profiles: ["tls"]
-    entrypoint: ["sh","-c","apk add --no-cache stunnel openssl curl >/dev/null && until curl -fsS http://convoy-factory:8888/healthz >/dev/null 2>&1; do echo '[tls] waiting for convoy-factory...'; sleep 2; done && NODE_NAME=$$NODE sh /node/keygen.sh >/dev/null && NODE_NAME=$$NODE sh /node/fetch-cert.sh && exec sh /convoy-tls-entrypoint.sh"]
+    entrypoint: ["sh","-c","apk add --no-cache stunnel openssl curl >/dev/null && until curl -fsS http://convoy-factory:8888/healthz >/dev/null 2>&1; do echo '[tls] waiting for convoy-factory...'; sleep 2; done && NODE_NAME=$$NODE sh /node/keygen.sh >/dev/null && NODE_NAME=$$NODE sh /node/fetch-cert.sh && exec sh /node/convoy-tls-entrypoint.sh"]
     environment:
       NODE: shipb                              # loads /tls/shipb.pem (SAN convoy-tls-shipb)
       SERVER_TUNNELS: "8545:ship-b:8545 9000:convoy-submitter-bravo:9000"       # accept TLS :8545 → plaintext ship-b:8545 (bravo relay)
     volumes:
-      - ./LAYER2/vendor/tls/convoy-tls-entrypoint.sh:/convoy-tls-entrypoint.sh:ro
-      - ./LAYER2/poc1/node:/node:ro
+      - ./LAYER1/poc1/node:/node:ro
       - convoy-tls-shipb:/tls
     networks: [convoy-l1]
     restart: unless-stopped
