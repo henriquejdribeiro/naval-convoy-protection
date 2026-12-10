@@ -5,7 +5,7 @@ import "@openzeppelin/contracts/access/Ownable.sol";  // Registry is Ownable (ow
 
 /// Minimal, self-declared interface to the Core's L1→L2 SEND path. Parallels the
 /// Verifier's IStarknetMessagingConsumer, but for the opposite direction: the
-/// Registry SENDS (Registry.deploy → sendMessageToL2 queues the open_mission
+/// Registry SENDS (Registry.deploy → Registry.openMission queues the open_mission
 /// order to L2), whereas the Verifier CONSUMES. Only sendMessageToL2 is declared
 /// because that's the only Core function this contract uses. Talking to the Core
 /// by interface+address (not import) keeps it Core-agnostic: StarknetCoreStub in
@@ -158,6 +158,14 @@ contract Registry is Ownable {
     ///      freshness gate binds each proof's ts_start output to this.
     mapping(uint256 => uint64) public missionTsStart;
 
+    /// @dev missionId → the 5 drone L2 addresses, kept so openMission() can
+    ///      rebuild the open_mission payload AFTER register() (deploy used to
+    ///      send inline and never stored them).
+    mapping(uint256 => uint256[N_DRONES]) public missionDrones;
+
+    /// @dev missionId → open_mission already fired (one-shot guard on openMission).
+    mapping(uint256 => bool) public missionOpened;
+
     // ───────────────────────────────────────────────────────────────────
     //  Events
     // ───────────────────────────────────────────────────────────────────
@@ -298,37 +306,37 @@ contract Registry is Ownable {
      *                         cell timestamps the drones submit must fall
      *                         within [tsStart, tsStart + spec.timeWindow].
      */
-    function deploy(
+    /// @notice Commander records the mission on L1 (the anchor). Does NOT send
+    ///         to L2 — that's a separate order, openMission().
+    function register(
         uint256 missionId,
         MissionSpec calldata spec,
-        uint256[N_DRONES] calldata droneAddresses, // fixed-size → ABI enforces exactly 5
-        uint256 tsStart                            // separate: L1 spec doesn't store ts_start
+        uint256[N_DRONES] calldata droneAddresses,
+        uint256 tsStart
     )
-        external payable // payable: forwards the L1→L2 fee
+        external
         onlyCommander
     {
         require(missionId == ALPHA_MISSION_ID || missionId == BRAVO_MISSION_ID,
-                "Registry: invalid missionId");  // only 1 or 2
-        require(specs[missionId].nDrones == 0, "Registry: mission already deployed"); // idempotency
-        require(convoyProtocolL2[missionId] != 0, 
-                "Registry: L2 contract addr not set"); // ordering
+                "Registry: invalid missionId");
+        require(specs[missionId].nDrones == 0, "Registry: mission already registered");
 
         // Spec sanity
-        require(spec.areaHash != bytes32(0), "Registry: areaHash = 0");
-        require(spec.nDrones == N_DRONES,                          "Registry: nDrones must be 5"); // exactly 5
-        require(spec.zoneW > 0 && spec.zoneH > 0,                  "Registry: zone dims = 0");     // TILING INVARIANT
-        require(spec.stripWidth > 0,                               "Registry: stripWidth = 0");    // permille range
+        require(spec.areaHash != bytes32(0),                      "Registry: areaHash = 0");
+        require(spec.nDrones == N_DRONES,                         "Registry: nDrones must be 5");
+        require(spec.zoneW > 0 && spec.zoneH > 0,                 "Registry: zone dims = 0");
+        require(spec.stripWidth > 0,                              "Registry: stripWidth = 0");
         require(spec.zoneW == spec.stripWidth * uint32(spec.nDrones),
-                "Registry: zoneW != stripWidth * nDrones");  // basis-points range
-        require(spec.coverageMin > 0 && spec.coverageMin <= 1000,  "Registry: bad coverageMin");
-        require(spec.pMin > 0 && spec.pMin <= 10000,               "Registry: bad pMin");
-        require(spec.timeWindow > 0,                               "Registry: bad timeWindow");
-        require(tsStart > 0,                                       "Registry: tsStart = 0");
+                "Registry: zoneW != stripWidth * nDrones");
+        require(spec.coverageMin > 0 && spec.coverageMin <= 1000, "Registry: bad coverageMin");
+        require(spec.pMin > 0 && spec.pMin <= 10000,              "Registry: bad pMin");
+        require(spec.timeWindow > 0,                              "Registry: bad timeWindow");
+        require(tsStart > 0,                                      "Registry: tsStart = 0");
 
-        specs[missionId] = spec; // the L1 ANCHOR
-        missionTsStart[missionId] = uint64(tsStart); // bound by the Verifier's freshness gate
+        specs[missionId]          = spec;                 // the L1 ANCHOR
+        missionTsStart[missionId] = uint64(tsStart);      // Verifier freshness gate
+        missionDrones[missionId]  = droneAddresses;       // kept for openMission payload
 
-        // Explicit per-drone area records = the registered area the Verifier checks.
         uint256 coverTarget =
             missionId == BRAVO_MISSION_ID ? FULL_MASK_BRAVO : FULL_MASK_ALPHA;
         for (uint8 i = 0; i < N_DRONES; i++) {
@@ -341,30 +349,34 @@ contract Registry is Ownable {
             });
         }
 
-        // Keep nextMissionId monotone for any callers that still use it
-        // as a "deployed missions count" probe.
         if (missionId >= nextMissionId) {
             nextMissionId = missionId + 1;
         }
 
         emit MissionDeployed(missionId, spec);
+    }
 
-        // ────────── L1 → L2 mission-open message ──────────
-        //
-        // Payload layout matches the Cairo Serde for the L2 handler's args:
-        //   open_mission(from_address: felt252,         (auto-set by Madara,
-        //                                                NOT in payload)
-        //                spec:            MissionSpec,  (12 felts)
-        //                drone_addresses: Array<CA>)    (1 length + 5 elements)
-        //
-        // L2 MissionSpec field order — must match cairo/convoy_protocol/src/lib.cairo:
-        //   mission_id, swarm_id, zone_x, zone_y, zone_w, zone_h,
-        //   n_drones, strip_width, coverage_min, p_min, time_window, ts_start,
-        //
-        // swarm_id == mission_id in our convention (alpha=1, bravo=2).
+    /// @notice Commander opens the mission: fires the L1→L2 open_mission message
+    ///         through the swarm's real Starknet core. Separate from register()
+    ///         so the anchor and the "swarm ready to start" order are distinct
+    ///         commander actions. payable — forwards the L1→L2 delivery fee.
+    function openMission(uint256 missionId)
+        external
+        payable
+        onlyCommander
+    {
+        require(specs[missionId].nDrones != 0,    "Registry: mission not registered");
+        require(convoyProtocolL2[missionId] != 0, "Registry: L2 contract addr not set");
+        require(!missionOpened[missionId],        "Registry: mission already opened");
+        missionOpened[missionId] = true;
+
+        MissionSpec storage spec = specs[missionId];
+
+        // Payload layout matches the Cairo Serde for open_mission (18 felts) —
+        // identical to the message deploy() used to send inline.
         uint256[] memory payload = new uint256[](18);
         payload[0]  = missionId;
-        payload[1]  = missionId;
+        payload[1]  = missionId;                       // swarm_id == mission_id
         payload[2]  = uint256(spec.zoneX);
         payload[3]  = uint256(spec.zoneY);
         payload[4]  = uint256(spec.zoneW);
@@ -374,21 +386,18 @@ contract Registry is Ownable {
         payload[8]  = uint256(spec.coverageMin);
         payload[9]  = uint256(spec.pMin);
         payload[10] = uint256(spec.timeWindow);
-        payload[11] = tsStart;
+        payload[11] = uint256(missionTsStart[missionId]);
         payload[12] = N_DRONES;                        // Array<ContractAddress> length
-        payload[13] = droneAddresses[0];
-        payload[14] = droneAddresses[1];
-        payload[15] = droneAddresses[2];
-        payload[16] = droneAddresses[3];
-        payload[17] = droneAddresses[4];
+        payload[13] = missionDrones[missionId][0];
+        payload[14] = missionDrones[missionId][1];
+        payload[15] = missionDrones[missionId][2];
+        payload[16] = missionDrones[missionId][3];
+        payload[17] = missionDrones[missionId][4];
 
-        // Fire the L1→L2 message: toAddress=L2 convoy_protocol, selector=open_mission.
-        // Emits LogMessageToL2 (which a live Madara L1-sync would route to open_mission).
-        // THIS is the convoy protocol's use of sendMessageToL2 (cf. the stub's header).
         _coreFor(missionId).sendMessageToL2{value: msg.value}(
             convoyProtocolL2[missionId],   // toAddress = the L2 convoy_protocol
             OPEN_MISSION_SELECTOR,         // selector → routes to open_mission
-            payload                        // the 20 felts
+            payload
         );
     }
 
