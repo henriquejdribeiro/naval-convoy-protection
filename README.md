@@ -106,8 +106,9 @@ just results.
 
 **Prerequisites** — just two host tools, available on Linux, macOS and Windows:
 **Docker** (Docker Engine 24.0+ with the Docker Compose v2 plugin — tested on Engine
-29.9.2 / Compose v5.6.1) and **git** — everything else (Cairo, Starknet, Stone, forge)
-runs inside containers. Plus **≈24 GB free RAM** (the two Stone provers run
+29.9.2 / Compose v5.6.1) and **git** (2.40+; on Windows it bundles Git Bash, the shell
+that runs `convoy.sh` — tested on git 2.53 / bash 5.2). Everything else (Cairo, Starknet,
+Stone, forge) runs inside containers. Plus **≈24 GB free RAM** (the two Stone provers run
 concurrently, each peaking ≈5.6 GiB). The first run pulls the bootstrapper and Madara
 images from ghcr and builds the toolchain images locally.
 
@@ -121,11 +122,8 @@ cd naval-convoy-protection
 ### 2. Run a mission — the CLI
 
 ```bash
-python3 SIMULATOR/cli/convoy.py        # Windows + Git Bash: winpty python3 SIMULATOR/cli/convoy.py
+bash convoy.sh
 ```
-
-The CLI needs Python 3.10+ with [`questionary`](https://pypi.org/project/questionary/)
-(`pip install questionary`); the 3D world's `serve.py` is pure stdlib, no extra deps.
 
 ![The convoy CLI — arrow-key PoC launcher](SIMULATOR/cli/img/cli.png)
 
