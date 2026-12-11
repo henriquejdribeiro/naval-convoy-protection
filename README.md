@@ -97,12 +97,12 @@ to revert.
 
 ## Getting started
 
-Everything runs from **one launcher**. `SIMULATOR/cli/convoy.py` is the headless
+Everything runs from **one launcher**, `convoy.sh`, with two subcommands. `bash convoy.sh cli` is the headless
 counterpart to the 3D world: pick a PoC and a scenario with the arrow keys and it
 drives the whole mission end-to-end inside the `convoy-devops` operator container —
 bring-up, L1/L2 deploy, drone accounts, telemetry, both STARK proofs, L1 verify and
 the gated `advance` — streaming the data and logs to your terminal. No visual scene,
-just results.
+just results. `bash convoy.sh world` serves the 3D scene in your browser instead.
 
 **Prerequisites** — just two host tools, available on Linux, macOS and Windows:
 **Docker** (Docker Engine 24.0+ with the Docker Compose v2 plugin — tested on Engine
