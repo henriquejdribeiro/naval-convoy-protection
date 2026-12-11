@@ -258,13 +258,24 @@ for i in $(seq 1 60); do
 done
 ${tunnel_ready} || { echo "  ✗ mTLS tunnel not ready after 120s"; exit 1; }
 
+# bring up the standing L1-factory actor — deploy + owner config both exec here
+docker compose --project-directory . -f DEVOPS/poc1/docker-compose.devops.yml --profile deploy up -d deploy-l1 >/dev/null
 if ${already_deployed}; then
     echo "  L1 contracts already deployed at the local.env addresses — skipping."
     echo "    Registry:         ${REGISTRY_ADDR}"
     echo "    Verifier:         ${CONVOY_VERIFIER_ADDR}"
     echo "    CommandLog:       ${COMMAND_LOG_ADDR}"
 else
-   docker compose --project-directory . -f DEVOPS/poc1/docker-compose.devops.yml --profile deploy run --rm --no-deps deploy-l1 2>&1 \
+    MSYS_NO_PATHCONV=1 docker exec \
+        -e L1_RPC="http://ship-d:8545" \
+        -e COMMANDER_ADDR="${COMMANDER_ADDR}" \
+        -e ALPHA_RELAY_ADDR="${ALPHA_RELAY_ADDR}" \
+        -e BRAVO_RELAY_ADDR="${BRAVO_RELAY_ADDR}" \
+        -e STARK_VERIFIER_ADDR="0x959922be3caee4b8cd9a407cc3ac1c251c2007b1" \
+        -e STARKNET_CORE_ADDR_ALPHA="${STARKNET_CORE_ADDR_ALPHA}" \
+        -e STARKNET_CORE_ADDR_BRAVO="${STARKNET_CORE_ADDR_BRAVO}" \
+        -e CONVOY_SPEED="100" \
+        convoy-deploy-l1 sh /node/deploy-l1.sh 2>&1 \
         | grep -E "deployed at|deploy-l1\]" | head -10
 fi
 

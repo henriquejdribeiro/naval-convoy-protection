@@ -1,33 +1,36 @@
 #!/usr/bin/env bash
 # =============================================================================
-# register-missions.sh — orchestrate mission bring-up. Two roles, cleanly split:
+# register-missions.sh — orchestrate mission bring-up. Pure trigger shim now:
+# it resolves context and execs the actors. No throwaway `docker run` anywhere.
 #
-#   FACTORY / OWNER (devops, convoy-devops-key) — provisioning/config, run here:
-#     • Registry.setConvoyProtocolL2(mid, l2Addr)      (bind L1→L2 destination)
-#     • Verifier.setDronePubkey(mid, did, pubkey) ×5   (authorise drone identities)
-#     • Verifier.setSwarmProgram(mid, programHash)     (pin the Cairo program)
-#     plus the off-chain area-hash / program-hash computes.
+#   FACTORY / OWNER (convoy-deploy-l1, convoy-devops-key) — provisioning/config,
+#   run as a node action INSIDE the standing L1-factory actor:
+#     • DEVOPS/poc1/node/set-mission-config.sh →
+#         Registry.setConvoyProtocolL2(mid, l2Addr)
+#         Verifier.setDronePubkey(mid, did, pubkey) ×5
+#         Verifier.setSwarmProgram(mid, programHash)
+#   The two off-chain hashes (area-hash, program-hash) are computed by exec'ing
+#   the already-standing prover (convoy-prover-api-<swarm>), not a throwaway.
 #
 #   COMMANDER (at sea, convoy-ship-d-key) — the order itself, run INSIDE the
 #   commander's own standing container (convoy-commander), each a node action:
 #     • LAYER1/poc1/node/register.sh      → Registry.register(...)   (L1 anchor)
 #     • LAYER1/poc1/node/open-mission.sh  → Registry.openMission(..) (L1→L2 send)
-#   The commander composes+signs with its OWN key and broadcasts through its OWN
-#   node (ship-D Besu). This script only provisions (as the factory) and triggers.
 #
 # Prereqs: L1 up + contracts deployed; L2 up + convoy_protocol deployed; 5 OZ
-#   drone accounts per swarm; convoy-commander running (script1); local.env with
-#   Registry + Verifier addresses (or REGISTRY_ADDR / CONVOY_VERIFIER_ADDR set).
+#   drone accounts per swarm; convoy-commander + convoy-deploy-l1 + the prover
+#   APIs running (script1); local.env with Registry + Verifier addresses.
 # =============================================================================
 set -euo pipefail
 
 REPO_ROOT="${HOST_REPO_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 
-# Factory/owner path (devops → TLS → ship-d) for the owner-key config txs.
+# Factory/owner path (deploy-l1 → TLS → ship-d) for the owner-key config txs.
 L1_RPC="${L1_RPC:-http://convoy-tls-devops:18545}"
 # Commander acts on its OWN node; the node actions run against this.
 COMMANDER_RPC="${COMMANDER_RPC:-http://ship-d:8545}"
 COMMANDER="${COMMANDER:-convoy-commander}"
+FACTORY_L1="${FACTORY_L1:-convoy-deploy-l1}"
 
 # Mission start timestamp — orchestrator exports TS_START so this and
 # generate-mission.py share ONE value; standalone falls back to now.
@@ -44,9 +47,11 @@ fi
 [ -z "${REGISTRY_ADDR}" ]        && { echo "[register] REGISTRY_ADDR missing"; exit 1; }
 [ -z "${CONVOY_VERIFIER_ADDR}" ] && { echo "[register] CONVOY_VERIFIER_ADDR missing"; exit 1; }
 
-# commander actor must be up (same guard as script8)
-docker ps --format '{{.Names}}' | grep -qx "${COMMANDER}" \
-    || { echo "[register] commander actor ${COMMANDER} is not running — run script1 first"; exit 1; }
+# actors must be up (same guard style as script8)
+for actor in "${COMMANDER}" "${FACTORY_L1}"; do
+    docker ps --format '{{.Names}}' | grep -qx "${actor}" \
+        || { echo "[register] actor ${actor} is not running — run script1 first"; exit 1; }
+done
 
 # ── Per-swarm mission geometry — MUST match generate-mission.py ──────────────
 declare -A SPEC_ZONE_X=( [alpha]=150000000 [bravo]=130000000 )
@@ -61,27 +66,19 @@ SHARED_COVERAGE_MIN=950
 SHARED_P_MIN=7000
 SHARED_TIME_WINDOW=360
 
-# ── read-only cast (foundry, no key) — for the registered-area read-back ─────
-CAST() {
-    MSYS_NO_PATHCONV=1 docker run --rm --network convoy-l1 \
-        --entrypoint cast \
-        -v "${REPO_ROOT}/LAYER1/poc1/contracts_solidity:/workspace" -w /workspace \
-        ghcr.io/foundry-rs/foundry:latest "$@"
-}
-
-# ── owner-key signer (FACTORY config) — key in convoy-devops-key, never on CLI ─
-CAST_OWNER() {
-    MSYS_NO_PATHCONV=1 docker run --rm --network convoy-l1 \
-        -v "${REPO_ROOT}/LAYER1/poc1/contracts_solidity:/workspace" -w /workspace \
-        -v "convoy-devops-key:/key" \
-        --entrypoint sh \
-        ghcr.io/foundry-rs/foundry:latest \
-        -c '[ -s /key/pk ] || { echo "owner key volume empty — run script1 first" >&2; exit 1; }; PK=$(cat /key/pk); exec cast "$@" --private-key "$PK"' sh "$@"
+# read-only cast via the standing factory actor (no key needed for a call)
+factory_call() {
+    MSYS_NO_PATHCONV=1 docker exec "${FACTORY_L1}" \
+        cast call "$@" --rpc-url "${L1_RPC}"
 }
 
 register_swarm() {
     local swarm="$1"
     local up="${swarm^^}"
+    local prover="convoy-prover-api-${swarm}"
+
+    docker ps --format '{{.Names}}' | grep -qx "${prover}" \
+        || { echo "[register/${swarm}] prover ${prover} is not running"; return 1; }
 
     local conv_env="${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l2/convoy_l2_${swarm}.env"
     local drone_env="${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l2/drones-${swarm}.env"
@@ -93,11 +90,15 @@ register_swarm() {
     [ -z "${conv_addr}" ] && { echo "[register/${swarm}] no convoy_protocol address"; return 1; }
 
     local drone_addrs=()
+    local drone_pubs=()
     for did in 1 2 3 4 5; do
-        local d
+        local d p
         d=$(grep "^${up}_DRONE_${did}_ADDR=" "${drone_env}" | cut -d= -f2)
+        p=$(grep "^${up}_DRONE_${did}_PUBKEY=" "${drone_env}" | cut -d= -f2)
         [ -z "${d}" ] && { echo "[register/${swarm}] no addr for drone ${did}"; return 1; }
+        [ -z "${p}" ] && { echo "[register/${swarm}] no pubkey for drone ${did}"; return 1; }
         drone_addrs+=("${d}")
+        drone_pubs+=("${p}")
     done
 
     local mid="${MISSION_ID[$swarm]}"
@@ -105,26 +106,44 @@ register_swarm() {
     local strip_width="${SPEC_STRIP_WIDTH[$swarm]}"
     local zone_x="${SPEC_ZONE_X[$swarm]}"
 
-    # Expected SWARM AREA hash = Pedersen chain of the 5 drone areas (must match
-    # safe_area_verify_<swarm>.cairo); computed in the prover image.
+    # ── context: area hash — Pedersen chain of the 5 drone areas (must match
+    #    safe_area_verify_<swarm>.cairo). Computed in the standing prover. ─────
     local area_hash
-    area_hash=$(MSYS_NO_PATHCONV=1 docker run --rm --entrypoint python3 \
-        convoy-prover-api:latest /app/compute_area_hash.py \
+    area_hash=$(MSYS_NO_PATHCONV=1 docker exec "${prover}" \
+        python3 /app/compute_area_hash.py \
             --swarm "${swarm}" --zone-x "${zone_x}" --zone-y "${SHARED_ZONE_Y}" \
             --strip-width "${strip_width}" --zone-h "${SHARED_ZONE_H}" --n-drones "${SHARED_N_DRONES}")
     [ -z "${area_hash}" ] && { echo "[register/${swarm}] failed to compute area hash"; return 1; }
     echo "[register/${swarm}]   area hash: ${area_hash}"
+
+    # ── context: program hash of this swarm's Cairo circuit (standing prover) ─
+    local prog_hash
+    prog_hash=$(MSYS_NO_PATHCONV=1 docker exec "${prover}" sh -c \
+        "cairo-compile /app/safe_area_verify_${swarm}.cairo --output /tmp/p.json --proof_mode >/dev/null 2>&1 && cairo-hash-program --program /tmp/p.json")
+    [ -z "${prog_hash}" ] && { echo "[register/${swarm}] failed to compute program hash"; return 1; }
+    prog_hash="0x$(printf '%064s' "${prog_hash#0x}" | tr ' ' '0')"
+    echo "[register/${swarm}]   program hash: ${prog_hash}"
 
     echo
     echo "[register/${swarm}] mission ${mid} on Registry ${REGISTRY_ADDR}"
     echo "[register/${swarm}]   convoy_protocol L2 addr: ${conv_addr}"
     echo "[register/${swarm}]   drones: ${drone_addrs[*]}"
 
-    # ── FACTORY step 1a: bind missionId → L2 contract (owner key) ────────────
-    echo "[register/${swarm}] factory: Registry.setConvoyProtocolL2(${mid}, ${conv_addr})"
-    CAST_OWNER send "${REGISTRY_ADDR}" \
-        "setConvoyProtocolL2(uint256,uint256)" "${mid}" "${conv_addr}" \
-        --rpc-url "${L1_RPC}" --legacy 2>&1 | tail -3
+    # ── FACTORY: bind L2 + authorise pubkeys + pin program (one node action) ──
+    echo "[register/${swarm}] factory: set-mission-config (L2 binding + 5 pubkeys + program)"
+    MSYS_NO_PATHCONV=1 docker exec \
+        -e L1_RPC="${L1_RPC}" \
+        -e REGISTRY_ADDR="${REGISTRY_ADDR}" \
+        -e VERIFIER_ADDR="${CONVOY_VERIFIER_ADDR}" \
+        -e MID="${mid}" \
+        -e CONV_ADDR="${conv_addr}" \
+        -e PROG_HASH="${prog_hash}" \
+        -e PUBKEY_1="${drone_pubs[0]}" \
+        -e PUBKEY_2="${drone_pubs[1]}" \
+        -e PUBKEY_3="${drone_pubs[2]}" \
+        -e PUBKEY_4="${drone_pubs[3]}" \
+        -e PUBKEY_5="${drone_pubs[4]}" \
+        "${FACTORY_L1}" sh /node/set-mission-config.sh
 
     # ── Build the MissionSpec tuple + uint256[5] drones literal ──────────────
     # Field order MUST match Registry.sol MissionSpec exactly.
@@ -142,40 +161,16 @@ register_swarm() {
         -e L1_RPC="${COMMANDER_RPC}" \
         "${COMMANDER}" sh /node/register.sh
 
-    # ── read back the 5 registered per-drone areas (verification log) ────────
+    # ── read back the 5 registered per-drone areas (via the factory actor) ───
     echo "[register/${swarm}] registered per-drone areas (droneAreas):"
     for did in 1 2 3 4 5; do
         local idx=$((did - 1))
         local rec
-        rec=$(CAST call "${REGISTRY_ADDR}" \
+        rec=$(factory_call "${REGISTRY_ADDR}" \
             "droneAreas(uint256,uint256)(uint32,uint32,uint32,uint32,uint256)" \
-            "${mid}" "${idx}" --rpc-url "${L1_RPC}" 2>&1 | tr '\n' ' ')
+            "${mid}" "${idx}" 2>&1 | tr '\n' ' ')
         echo "[register/${swarm}]   drone ${did}: [xStart yStart width height coverTarget] = ${rec}"
     done
-
-    # ── FACTORY step 3: register each drone's STARK-curve pubkey (owner key) ──
-    echo "[register/${swarm}] factory: setDronePubkey on Verifier ${CONVOY_VERIFIER_ADDR}"
-    for did in 1 2 3 4 5; do
-        local pub
-        pub=$(grep "^${up}_DRONE_${did}_PUBKEY=" "${drone_env}" | cut -d= -f2)
-        [ -z "${pub}" ] && { echo "[register/${swarm}] no pubkey for drone ${did}"; return 1; }
-        echo "[register/${swarm}]   drone ${did} → ${pub}"
-        CAST_OWNER send "${CONVOY_VERIFIER_ADDR}" \
-            "setDronePubkey(uint256,uint8,uint256)" "${mid}" "${did}" "${pub}" \
-            --rpc-url "${L1_RPC}" --legacy 2>&1 | tail -2
-    done
-
-    # ── FACTORY step 4: pin this swarm's Cairo program hash (owner key) ───────
-    echo "[register/${swarm}] factory: setSwarmProgram(${mid}, <program hash>)"
-    local prog_hash
-    prog_hash=$(MSYS_NO_PATHCONV=1 docker run --rm --entrypoint sh convoy-prover-api:latest -c \
-        "cairo-compile /app/safe_area_verify_${swarm}.cairo --output /tmp/p.json --proof_mode >/dev/null 2>&1 && cairo-hash-program --program /tmp/p.json")
-    [ -z "${prog_hash}" ] && { echo "[register/${swarm}] failed to compute program hash"; return 1; }
-    prog_hash="0x$(printf '%064s' "${prog_hash#0x}" | tr ' ' '0')"
-    echo "[register/${swarm}]   program hash: ${prog_hash}"
-    CAST_OWNER send "${CONVOY_VERIFIER_ADDR}" \
-        "setSwarmProgram(uint256,bytes32)" "${mid}" "${prog_hash}" \
-        --rpc-url "${L1_RPC}" --legacy 2>&1 | tail -2
 
     # ── COMMANDER action #2: open mission (L1→L2 send) — inside convoy-commander ─
     echo "[register/${swarm}] commander: openMission(${mid}) → L1→L2 open_mission"
