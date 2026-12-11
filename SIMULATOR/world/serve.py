@@ -27,6 +27,7 @@ WEBAPP_DIR = os.path.dirname(os.path.abspath(__file__))      # SIMULATOR/world
 SIM_DIR = os.path.dirname(WEBAPP_DIR)                         # SIMULATOR
 TELEMETRY_DIR = os.path.join(SIM_DIR, "poc1", "game", "telemetry")
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+BIND = os.environ.get("CONVOY_BIND", "127.0.0.1")   # world container sets 0.0.0.0; host default stays loopback
 DRONE_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
 import glob
@@ -216,7 +217,7 @@ class Server(socketserver.ThreadingTCPServer):
 
 
 if __name__ == "__main__":
-    with Server(("127.0.0.1", PORT), Handler) as httpd:
+    with Server((BIND, PORT), Handler) as httpd:
         print("SIMULATOR world  -> http://localhost:%d   (serving %s)" % (PORT, SIM_DIR))
         print("telemetry writes  -> %s%s<drone>%s<drone>_telemetry.json" % (TELEMETRY_DIR, os.sep, os.sep))
         try:

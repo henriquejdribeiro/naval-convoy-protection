@@ -1,23 +1,40 @@
 #!/usr/bin/env bash
 # =============================================================================
-# convoy.sh — the ONLY host command. Runs the headless launcher (convoy.py)
-# INSIDE the convoy-simulator container, so the host needs only Docker + git
-# (no host Python/questionary). The launcher drives the whole stack as sibling
-# containers through the mounted docker socket — the same docker-out-of-docker
-# model as convoy-devops.
+# convoy.sh — the ONLY host command. A thin dispatcher: it provides the TTY
+# (Git Bash needs winpty) and then hands off to the real, co-located launcher.
+# Exactly two subcommands; anything else prints the help page.
 #
-#   bash convoy.sh                                    # interactive arrow-key menu
-#   bash convoy.sh --poc poc1 --scenario both-safe    # scripted run
-#   bash convoy.sh --down all                         # teardown
+#   bash convoy.sh cli                                # CLI menu (missions)
+#   bash convoy.sh cli --poc poc1 --scenario both-safe # scripted mission
+#   bash convoy.sh cli --down all                     # teardown
+#   bash convoy.sh world [port]                       # 3D world in the browser
 #
-# Same command on every OS — on Windows + Git Bash it re-execs itself under
-# winpty automatically so the arrow-key menu gets a real TTY.
+# The host needs only Docker + git (+ a browser for `world`). Each launcher
+# runs inside its own tiny container, so nothing Python/Cairo/forge lives on
+# the host. Same command on every OS.
 # =============================================================================
 set -euo pipefail
 
+usage() {
+  cat <<'EOF'
+convoy — naval convoy protection launcher
+
+Usage:
+  bash convoy.sh cli [args]      Headless mission launcher (arrow-key menu).
+                                   args (optional, scripted runs):
+                                     --poc poc1 --scenario both-safe
+                                     --down all        (teardown)
+  bash convoy.sh world [port]    Serve the 3D world (default port 8000),
+                                   then open http://localhost:<port> .
+
+The host needs only Docker + git (+ a browser for `world`).
+EOF
+}
+
 # Git Bash (mintty) has no real console TTY, so `docker run -it` fails with
-# "the input device is not a TTY". Re-exec once under winpty, which provides one.
-# The guard env var prevents an infinite re-exec loop; native Linux/macOS skip this.
+# "the input device is not a TTY". Re-exec once under winpty, which provides one
+# — for BOTH modes, so the world server's Ctrl-C and the CLI's arrow keys work.
+# The guard env var prevents an infinite re-exec loop; native Linux/macOS skip.
 if [ -z "${CONVOY_WINPTY:-}" ] && command -v winpty >/dev/null 2>&1; then
   case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*) exec env CONVOY_WINPTY=1 winpty bash "$0" "$@" ;;
@@ -25,52 +42,23 @@ if [ -z "${CONVOY_WINPTY:-}" ] && command -v winpty >/dev/null 2>&1; then
 fi
 
 REPO_ROOT="$(cd "$(dirname "$0")" && pwd)"
-cd "${REPO_ROOT}"
 
-# HOST_REPO_ROOT = the repo path AS THE DOCKER DAEMON SEES IT. On Docker Desktop
-# (Windows) the engine VM maps the drives under /run/desktop/mnt/host/<drive>; on
-# native Linux/macOS the path is already daemon-visible. The simulator container
-# mounts the repo at THIS path and cd's there, so the compose `source: .` inside
-# it resolves to a real host path — exactly what convoy-devops relies on.
-case "${REPO_ROOT}" in
-  /[a-z]/*) HOST_REPO_ROOT="/run/desktop/mnt/host${REPO_ROOT}" ;;
-  *)        HOST_REPO_ROOT="${REPO_ROOT}" ;;
+case "${1:-}" in
+  cli)
+    shift
+    exec bash "${REPO_ROOT}/SIMULATOR/cli/convoy_cli.sh" "$@"
+    ;;
+  world)
+    shift
+    exec bash "${REPO_ROOT}/SIMULATOR/world/convoy_world.sh" "$@"
+    ;;
+  ""|-h|--help|help)
+    usage
+    exit 0
+    ;;
+  *)
+    printf 'convoy: unknown command: %s\n\n' "$1" >&2
+    usage
+    exit 2
+    ;;
 esac
-
-# The -v SOURCE as Docker Desktop expects it from Git Bash: C:/Users/... (the
-# /c/Users/... form isn't accepted as a bind source). Native Linux/macOS: as-is.
-case "${REPO_ROOT}" in
-  # tr (not bash-4 ${d^^}) keeps this portable down to macOS's bash 3.2.
-  /[a-z]/*) d="$(printf '%s' "${REPO_ROOT}" | cut -c2 | tr 'a-z' 'A-Z')"; SRC="${d}:${REPO_ROOT#/?}" ;;   # /c/Users -> C:/Users
-  *)        SRC="${REPO_ROOT}" ;;
-esac
-
-# Build the launcher image on first run (tiny: docker CLI + python + questionary).
-# Build QUIETLY: BuildKit's live progress UI redraws the screen and mintty/winpty
-# won't honour an ANSI scrollback-wipe afterwards, so instead of clearing the
-# noise we never print it — log to a temp file, show one line, and only dump the
-# log if the build fails. The single status line is then rewritten in place so
-# the menu is effectively the only thing on screen.
-if ! docker image inspect convoy-simulator:latest >/dev/null 2>&1; then
-  printf '[convoy] building convoy-simulator (first run only)… '
-  build_log="$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/convoy-build.$$.log")"
-  if DOCKER_BUILDKIT=1 docker build --progress=plain -t convoy-simulator:latest \
-       SIMULATOR/cli/ >"${build_log}" 2>&1; then
-    rm -f "${build_log}"
-    # \r + erase-line: overwrite the status line so nothing from the build remains.
-    printf '\r\033[2K'
-  else
-    printf 'failed.\n\n'
-    cat "${build_log}"
-    rm -f "${build_log}"
-    exit 1
-  fi
-fi
-
-# MSYS_NO_PATHCONV=1 stops Git Bash mangling the /run/... and /var/run/... paths.
-MSYS_NO_PATHCONV=1 exec docker run -it --rm \
-  -v /var/run/docker.sock:/var/run/docker.sock \
-  -v "${SRC}:${HOST_REPO_ROOT}" \
-  -w "${HOST_REPO_ROOT}" \
-  -e HOST_REPO_ROOT="${HOST_REPO_ROOT}" \
-  convoy-simulator:latest "$@"

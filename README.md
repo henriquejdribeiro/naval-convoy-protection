@@ -122,7 +122,7 @@ cd naval-convoy-protection
 ### 2. Run a mission — the CLI
 
 ```bash
-bash convoy.sh
+bash convoy.sh cli
 ```
 
 ![The convoy CLI — arrow-key PoC launcher](SIMULATOR/cli/img/cli.png)
@@ -178,7 +178,7 @@ The 3D world is the visual counterpart to the CLI — a three.js ocean with the 
 the six ships and the two swarms, served locally:
 
 ```bash
-python3 SIMULATOR/world/serve.py       # then open http://localhost:8000
+bash convoy.sh world                 # then open http://localhost:8000
 ```
 
 ![The world menu — PoC1 live, PoC2 preview](SIMULATOR/world/img/world.webp)
@@ -249,7 +249,7 @@ Each of DEVOPS / LAYER1 / LAYER2 / PROOF splits into { poc1, poc2, vendor }.
 
 | URL | What |
 |---|---|
-| <http://localhost:8000> | Interactive 3D simulator (`SIMULATOR/world/serve.py`) |
+| <http://localhost:8000> | Interactive 3D simulator (`bash convoy.sh world`) |
 | <http://localhost:8888> | Dozzle log viewer (grouped by drone) |
 
 ## License
