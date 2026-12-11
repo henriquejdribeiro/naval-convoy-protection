@@ -46,11 +46,25 @@ case "${REPO_ROOT}" in
 esac
 
 # Build the launcher image on first run (tiny: docker CLI + python + questionary).
-# After a build, wipe the build noise so only the menu shows when it hands off.
+# Build QUIETLY: BuildKit's live progress UI redraws the screen and mintty/winpty
+# won't honour an ANSI scrollback-wipe afterwards, so instead of clearing the
+# noise we never print it — log to a temp file, show one line, and only dump the
+# log if the build fails. The single status line is then rewritten in place so
+# the menu is effectively the only thing on screen.
 if ! docker image inspect convoy-simulator:latest >/dev/null 2>&1; then
-  echo "[convoy] building convoy-simulator (first run only)…"
-  docker build -t convoy-simulator:latest SIMULATOR/cli/
-  clear 2>/dev/null || true
+  printf '[convoy] building convoy-simulator (first run only)… '
+  build_log="$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/convoy-build.$$.log")"
+  if DOCKER_BUILDKIT=1 docker build --progress=plain -t convoy-simulator:latest \
+       SIMULATOR/cli/ >"${build_log}" 2>&1; then
+    rm -f "${build_log}"
+    # \r + erase-line: overwrite the status line so nothing from the build remains.
+    printf '\r\033[2K'
+  else
+    printf 'failed.\n\n'
+    cat "${build_log}"
+    rm -f "${build_log}"
+    exit 1
+  fi
 fi
 
 # MSYS_NO_PATHCONV=1 stops Git Bash mangling the /run/... and /var/run/... paths.
