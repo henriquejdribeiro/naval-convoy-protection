@@ -147,6 +147,21 @@ services:
     networks: [convoy-l1]
     restart: unless-stopped
 
+  # ── convoy-deployer-mission — the FACTORY's offline proof-toolkit actor
+  #    (--profile deploy-l2). Standing prover-api container on the ops node,
+  #    holding the Cairo-0 toolchain (cairo-compile / cairo-hash-program), the
+  #    safe_area_verify_<swarm>.cairo circuits and compute_area_hash.py. script4
+  #    execs it to derive each mission's area-hash + program-hash — the factory
+  #    computes its OWN provisioning data, on the ops node, instead of reaching
+  #    into a swarm's prover. Compute only: no key, no RPC, no mounts.
+  convoy-deployer-mission:
+    image: convoy-prover-api:latest
+    container_name: convoy-deployer-mission
+    profiles: ["deploy-l2"]
+    entrypoint: ["sleep", "infinity"]
+    networks:
+      - convoy-l1
+
 
 volumes:
     convoy-tls-ca: { name: convoy-tls-ca }

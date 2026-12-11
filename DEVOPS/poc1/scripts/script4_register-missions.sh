@@ -9,8 +9,12 @@
 #         Registry.setConvoyProtocolL2(mid, l2Addr)
 #         Verifier.setDronePubkey(mid, did, pubkey) ×5
 #         Verifier.setSwarmProgram(mid, programHash)
-#   The two off-chain hashes (area-hash, program-hash) are computed by exec'ing
-#   the already-standing prover (convoy-prover-api-<swarm>), not a throwaway.
+#
+#   FACTORY / PROOF (convoy-deployer-mission, prover-api image) — the two
+#   off-chain mission hashes, computed on the ops node by exec'ing the factory's
+#   OWN offline proof-toolkit (Cairo-0 cairo-compile/cairo-hash-program + the
+#   safe_area_verify_<swarm>.cairo circuits + compute_area_hash.py). The factory
+#   derives its own provisioning data — it does not reach into a swarm's prover.
 #
 #   COMMANDER (at sea, convoy-ship-d-key) — the order itself, run INSIDE the
 #   commander's own standing container (convoy-commander), each a node action:
@@ -18,8 +22,8 @@
 #     • LAYER1/poc1/node/open-mission.sh  → Registry.openMission(..) (L1→L2 send)
 #
 # Prereqs: L1 up + contracts deployed; L2 up + convoy_protocol deployed; 5 OZ
-#   drone accounts per swarm; convoy-commander + convoy-deploy-l1 + the prover
-#   APIs running (script1); local.env with Registry + Verifier addresses.
+#   drone accounts per swarm; convoy-commander + convoy-deploy-l1 running
+#   (script1); local.env with Registry + Verifier addresses.
 # =============================================================================
 set -euo pipefail
 
@@ -31,6 +35,7 @@ L1_RPC="${L1_RPC:-http://convoy-tls-devops:18545}"
 COMMANDER_RPC="${COMMANDER_RPC:-http://ship-d:8545}"
 COMMANDER="${COMMANDER:-convoy-commander}"
 FACTORY_L1="${FACTORY_L1:-convoy-deploy-l1}"
+HASH_ACTOR="${HASH_ACTOR:-convoy-deployer-mission}"
 
 # Mission start timestamp — orchestrator exports TS_START so this and
 # generate-mission.py share ONE value; standalone falls back to now.
@@ -47,10 +52,21 @@ fi
 [ -z "${REGISTRY_ADDR}" ]        && { echo "[register] REGISTRY_ADDR missing"; exit 1; }
 [ -z "${CONVOY_VERIFIER_ADDR}" ] && { echo "[register] CONVOY_VERIFIER_ADDR missing"; exit 1; }
 
+# ── bring up the factory's offline proof-toolkit actor (mission-hash compute) ─
+# Standing prover-api container on the ops node; script4 owns it (so a standalone
+# re-run works too). The prover image already exists by now ([3/4] built it).
+echo "[register] ensuring the factory proof-toolkit (${HASH_ACTOR}) is up"
+MSYS_NO_PATHCONV=1 docker compose --project-directory . \
+    -f DEVOPS/poc1/docker-compose.devops.yml --profile deploy-l2 \
+    up -d "${HASH_ACTOR}" >/dev/null 2>&1 || true
+
 # actors must be up (same guard style as script8)
-for actor in "${COMMANDER}" "${FACTORY_L1}"; do
-    docker ps --format '{{.Names}}' | grep -qx "${actor}" \
-        || { echo "[register] actor ${actor} is not running — run script1 first"; exit 1; }
+for actor in "${COMMANDER}" "${FACTORY_L1}" "${HASH_ACTOR}"; do
+    tries=0
+    until docker ps --format '{{.Names}}' | grep -qx "${actor}"; do
+        tries=$((tries + 1)); [ "${tries}" -gt 15 ] && { echo "[register] actor ${actor} is not running — run script1 first"; exit 1; }
+        sleep 1
+    done
 done
 
 # ── Per-swarm mission geometry — MUST match generate-mission.py ──────────────
@@ -75,10 +91,6 @@ factory_call() {
 register_swarm() {
     local swarm="$1"
     local up="${swarm^^}"
-    local prover="convoy-prover-api-${swarm}"
-
-    docker ps --format '{{.Names}}' | grep -qx "${prover}" \
-        || { echo "[register/${swarm}] prover ${prover} is not running"; return 1; }
 
     local conv_env="${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l2/convoy_l2_${swarm}.env"
     local drone_env="${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l2/drones-${swarm}.env"
@@ -107,18 +119,18 @@ register_swarm() {
     local zone_x="${SPEC_ZONE_X[$swarm]}"
 
     # ── context: area hash — Pedersen chain of the 5 drone areas (must match
-    #    safe_area_verify_<swarm>.cairo). Computed in the standing prover. ─────
+    #    safe_area_verify_<swarm>.cairo). Computed in the FACTORY proof-toolkit. ─
     local area_hash
-    area_hash=$(MSYS_NO_PATHCONV=1 docker exec "${prover}" \
+    area_hash=$(MSYS_NO_PATHCONV=1 docker exec "${HASH_ACTOR}" \
         python3 /app/compute_area_hash.py \
             --swarm "${swarm}" --zone-x "${zone_x}" --zone-y "${SHARED_ZONE_Y}" \
             --strip-width "${strip_width}" --zone-h "${SHARED_ZONE_H}" --n-drones "${SHARED_N_DRONES}")
     [ -z "${area_hash}" ] && { echo "[register/${swarm}] failed to compute area hash"; return 1; }
     echo "[register/${swarm}]   area hash: ${area_hash}"
 
-    # ── context: program hash of this swarm's Cairo circuit (standing prover) ─
+    # ── context: program hash of this swarm's Cairo circuit (factory proof-toolkit) ─
     local prog_hash
-    prog_hash=$(MSYS_NO_PATHCONV=1 docker exec "${prover}" sh -c \
+    prog_hash=$(MSYS_NO_PATHCONV=1 docker exec "${HASH_ACTOR}" sh -c \
         "cairo-compile /app/safe_area_verify_${swarm}.cairo --output /tmp/p.json --proof_mode >/dev/null 2>&1 && cairo-hash-program --program /tmp/p.json")
     [ -z "${prog_hash}" ] && { echo "[register/${swarm}] failed to compute program hash"; return 1; }
     prog_hash="0x$(printf '%064s' "${prog_hash#0x}" | tr ' ' '0')"
