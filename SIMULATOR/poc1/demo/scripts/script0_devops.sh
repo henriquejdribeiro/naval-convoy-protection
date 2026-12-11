@@ -3,8 +3,11 @@
 # script0_devops.sh — the ONLY script you run on the host.
 #
 # Starts the convoy-devops OPERATOR node, which then runs the entire PoC
-# (script1 … script7) from inside itself via DEVOPS/poc1/orchestrate_poc1.sh.
+# (script1 … script8) from inside itself via DEVOPS/poc1/orchestrate_poc1.sh.
 # Everything after this happens inside convoy-devops.
+#
+# From a fresh clone you need only Docker + this script: it builds the two
+# host-side images (convoy-cairo-builder, convoy-prover-api) if they're missing.
 #
 # Usage:
 #   bash SIMULATOR/poc1/demo/scripts/script0_devops.sh
@@ -31,10 +34,23 @@ printf 'HOST_REPO_ROOT=%s\n' "${HOST_REPO_ROOT}" > DEVOPS/poc1/.env
 printf 'CONVOY_SCENARIO=%s\n' "${CONVOY_SCENARIO:-both-safe}" >> DEVOPS/poc1/.env
 printf 'CONVOY_METRICS_DIR=%s\n' "${CONVOY_METRICS_DIR:-}" >> DEVOPS/poc1/.env
 
-# The pipeline (run inside convoy-devops) launches sibling containers from the
-# convoy-cairo-builder image (starkli/scarb) — it must already be built on the host.
-docker image inspect convoy-cairo-builder:latest >/dev/null 2>&1 \
-  || { echo "[devops] sibling image convoy-cairo-builder:latest is missing — build it first" >&2; exit 1; }
+# The pipeline (run inside convoy-devops) launches sibling containers from two
+# images that the host side does not build via compose. Build each if it's
+# missing, so a fresh clone needs only Docker + this script. (convoy-prover-api
+# is also declared with build: in the L2 compose, but we build it up front so a
+# build error surfaces HERE, before the stack starts, not mid-pipeline.)
+build_if_missing() {
+  # $1 = image tag, $2 = human name; remaining args = `docker build` args
+  tag="$1"; name="$2"; shift 2
+  if docker image inspect "${tag}" >/dev/null 2>&1; then
+    echo "[devops] image ${name} already present — skipping build"
+  else
+    echo "[devops] building ${name} (first run only; this can take a while)…"
+    docker build -t "${tag}" "$@"
+  fi
+}
+build_if_missing convoy-cairo-builder:latest convoy-cairo-builder LAYER2/vendor/cairo-builder/
+build_if_missing convoy-prover-api:latest    convoy-prover-api    -f PROOF/poc1/prover-api/Dockerfile .
 
 echo "[devops] building + starting convoy-devops  (HOST_REPO_ROOT=${HOST_REPO_ROOT})"
 echo "[devops] first build downloads the static Docker CLI (~70 MB); later runs use the cache."

@@ -16,7 +16,7 @@ set -eu
 
 NODE="${NODE_NAME:-$(hostname)}"
 TLS="${TLS_DIR:-/tls}"
-FACTORY="${FACTORY_URL:-http://convoy-factory:8888}"
+FACTORY="${FACTORY_URL:-http://convoy-certificate-authority:8888}"
 KEY="$TLS/$NODE.key"; CSR="$TLS/$NODE.csr"; CRT="$TLS/$NODE.crt"
 PEM="$TLS/$NODE.pem"; CA="$TLS/ca.crt"
 

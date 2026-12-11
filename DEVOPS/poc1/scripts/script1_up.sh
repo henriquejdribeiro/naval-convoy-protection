@@ -242,7 +242,7 @@ for var in REGISTRY_ADDR CONVOY_VERIFIER_ADDR COMMAND_LOG_ADDR; do
 done
 
 # Bring up just ship D's + devops's TLS edges before the deploy, so the deploy-l1 service can reach the Besu RPC through the TLS mesh.
-docker compose --project-directory . -f LAYER1/poc1/docker-compose.l1.yml -f LAYER1/poc1/docker-compose.tls.yml -f DEVOPS/poc1/docker-compose.devops.yml --profile tls up -d convoy-factory convoy-tls-shipd convoy-tls-devops
+docker compose --project-directory . -f LAYER1/poc1/docker-compose.l1.yml -f LAYER1/poc1/docker-compose.tls.yml -f DEVOPS/poc1/docker-compose.devops.yml --profile tls up -d convoy-certificate-authority convoy-tls-shipd convoy-tls-devops
 
 # Self-enrolling sidecars need a few seconds to keygen + fetch-cert + start stunnel
 # (the old pre-sealed-cert model had certs ready instantly). Wait for the
