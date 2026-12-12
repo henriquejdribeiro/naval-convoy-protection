@@ -30,14 +30,12 @@ echo "════════════ [3/7] 10 drone accounts + per-drone s
 bash "$S/script3_generate-drone-accounts.sh" --swarm both
 
 # Stamp the mission ORDER time once, in real PC unix seconds, and share it with
-# the register step (Registry.deploy ts_start) AND the telemetry generator, so the
+# the register step (Registry.deploy ts_start) AND the drones (each reads it back from L2 to stamp its own telemetry), so the
 # proof's time window is anchored to the real moment the order is issued.
 export TS_START="$(date +%s)"
 echo "════════════ [4/7] register missions (order ts_start=${TS_START}) ════════════"
 bash "$S/script4_register-missions.sh" --swarm both
 
-echo "════════════ [5/7] generate ${SCENARIO} scenario ════════════"
-python3 "$S/script5_generate-mission.py" --scenario "${SCENARIO}" --output-dir SIMULATOR/poc1/demo/scenarios/
 
 phase submit
 echo "════════════ [6/7] submit telemetry — 2 swarms × 5 drones ════════════"

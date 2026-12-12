@@ -5,20 +5,22 @@
 # Usage:
 #   ./DEVOPS/poc1/scripts/script6_submit-telemetry.sh <swarm> <drone_id> <cells.json>
 #
-# This script is now a THIN ORCHESTRATOR. It only:
+# This script is a THIN ORCHESTRATOR. It only:
 #   1. resolves the mission context (which mission, which convoy_protocol
-#      address, which L2 RPC) for <swarm>/<drone_id>, and
-#   2. hands that context (env) + the cells JSON (stdin) to the drone's OWN
-#      machine container, which runs LAYER2/poc1/node/submit_telemetry.sh to
-#      serialise + sign + submit entirely by itself.
+#      address, which L2 RPC) for <swarm>/<drone_id>,
+#   2. DELIVERS this drone's OWN cells fixture into its machine container with
+#      `docker cp` — isolation-preserving: a drone only ever holds its own
+#      telemetry (no shared mount, never another drone's data), and
+#   3. hands the mission context (env) to the drone's OWN machine container,
+#      which runs LAYER2/poc1/node/submit_telemetry.sh to gate on L2
+#      registration, STAMP the fixture with the mission's ts_start (read from
+#      L2), sign + submit — entirely by itself.
 #
 # The drone owns the action; the key never leaves convoy-machine-<swarm>-<id>.
-# (Serialisation used to run in a sibling convoy-cairo-builder — that detour
-# is gone; the machine image already has python3 + cairo-lang + starkli.)
 #
-# cells.json format (produced by script5_generate-mission.py, or hand-authored):
-#   { "cells_x":[…], "cells_y":[…], "cells_p_contact":[…], "cells_ts":[…],
-#     "path":[{"lon_e7":…,"lat_e7":…,"ts":…}, …] }
+# cells.json is now a TIMELESS fixture (geometry + offset schedule, baseline
+# ts_start=0) produced once by script5_generate-mission.py; the drone adds the
+# real mission time itself (generate_telemetry.sh).
 # =============================================================================
 
 set -euo pipefail
@@ -26,6 +28,7 @@ set -euo pipefail
 REPO_ROOT="${HOST_REPO_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 RPC_VERSION="0.8.1"
 KEYSTORE_PWD="convoy"
+CELLS_DEST="/tmp/cells.json"          # where the drone finds its own fixture
 
 # ── Arg parsing ─────────────────────────────────────────────────────────────
 if [ $# -lt 3 ]; then
@@ -57,20 +60,25 @@ UP="${SWARM^^}"
 CONV_ADDR=$(grep "^CONVOY_PROTOCOL_ADDR_${UP}=" "${CONV_ENV}" | cut -d= -f2)
 [ -z "${CONV_ADDR}" ] && { echo "no convoy_protocol address"; exit 1; }
 
-# ── Hand mission context + cells to the drone; it signs + submits itself ──────
+# ── Deliver this drone's OWN fixture into its container, then it submits itself ─
 echo
 echo "[submit/${SWARM}/${DRONE_ID}] drone signs + submits its own telemetry (in ${MACHINE})"
 echo "  mission_id:  ${MISSION_ID}"
 echo "  drone_id:    ${DRONE_ID}"
 echo "  contract:    ${CONV_ADDR}"
 echo "  RPC:         ${RPC_URL}"
-echo "  cells_file:  ${CELLS_JSON}"
+echo "  cells_file:  ${CELLS_JSON}  ->  ${MACHINE}:${CELLS_DEST}"
 echo
 
-MSYS_NO_PATHCONV=1 docker exec -i \
+# (2) isolation-preserving delivery: ONLY this drone's fixture, into this drone.
+MSYS_NO_PATHCONV=1 docker cp "${CELLS_JSON}" "${MACHINE}:${CELLS_DEST}"
+
+# (3) the drone reads its own copy (CELLS_SRC), gates, stamps, signs, submits.
+MSYS_NO_PATHCONV=1 docker exec \
     -e CONV_ADDR="${CONV_ADDR}" \
     -e MISSION_ID="${MISSION_ID}" \
     -e DRONE_ID="${DRONE_ID}" \
     -e RPC_URL="${RPC_URL}" \
     -e KEYSTORE_PWD="${KEYSTORE_PWD}" \
-    "${MACHINE}" sh /app/submit_telemetry.sh < "${CELLS_JSON}" 2>&1 | tail -15
+    -e CELLS_SRC="${CELLS_DEST}" \
+    "${MACHINE}" sh /app/submit_telemetry.sh 2>&1 | tail -18

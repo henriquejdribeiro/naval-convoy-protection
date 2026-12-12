@@ -227,6 +227,7 @@ services:
       - drone-alpha-1-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
+      - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
   machine-alpha-2:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-2
@@ -235,6 +236,7 @@ services:
       - drone-alpha-2-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
+      - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
   machine-alpha-3:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-3
@@ -243,6 +245,7 @@ services:
       - drone-alpha-3-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
+      - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
   machine-alpha-4:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-4
@@ -251,6 +254,7 @@ services:
       - drone-alpha-4-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
+      - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
   machine-alpha-5:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-5
@@ -259,6 +263,7 @@ services:
       - drone-alpha-5-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
+      - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
   machine-bravo-1:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-1
@@ -267,6 +272,7 @@ services:
       - drone-bravo-1-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
+      - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
   machine-bravo-2:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-2
@@ -275,6 +281,7 @@ services:
       - drone-bravo-2-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
+      - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
   machine-bravo-3:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-3
@@ -283,6 +290,7 @@ services:
       - drone-bravo-3-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
+      - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
   machine-bravo-4:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-4
@@ -291,6 +299,7 @@ services:
       - drone-bravo-4-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
+      - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
   machine-bravo-5:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-5
@@ -299,6 +308,7 @@ services:
       - drone-bravo-5-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
+      - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
 
   prover-api-bravo:
     image: convoy-prover-api:latest        # built once via prover-api-alpha
