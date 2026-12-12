@@ -15,6 +15,8 @@
 #           RPC_URL      L2 RPC the drone submits through
 #           KEYSTORE     default /key/keystore.json  (the drone's own key)
 #           KEYSTORE_PWD default convoy
+#           GATE_TRIES   readiness-gate poll count  (default 60)
+#           GATE_SLEEP   readiness-gate poll period (default 2s)
 #   stdin:  the cells JSON (cells_x / cells_y / cells_p_contact / cells_ts [+ path])
 # ============================================================================
 set -eu
@@ -68,6 +70,41 @@ SIG_TAIL=$(python3 /app/sign_telemetry.py \
     --password "$KEYSTORE_PWD" \
     --emit-calldata)
 [ -n "$SIG_TAIL" ] || { echo "[submit/${DRONE_ID}] signing produced no output" >&2; exit 1; }
+
+# 3.5 READINESS GATE: wait until THIS drone is registered on L2 before submitting.
+#     open_mission (the L1→L2 l1_handler fired by script4's sendMessageToL2) is
+#     consumed ASYNCHRONOUSLY by the sequencer; until it lands, submit_telemetry
+#     reverts with 'mission not deployed' (lib.cairo guard 1, line 520).
+#     get_drone_addr is a non-reverting view that returns 0 until open_mission
+#     registers this drone (lib.cairo:475) — and that SAME call sets
+#     mission_exists (lib.cairo:460). So a NONZERO address means BOTH guard 1
+#     (mission deployed) AND guard 3 (caller == registered drone, line 533) will
+#     pass. Each drone self-gates — no central pre-sequencing of deploy vs submit.
+GATE_TRIES="${GATE_TRIES:-60}"      # ~2 min at the default 2s period
+GATE_SLEEP="${GATE_SLEEP:-2}"
+echo "[submit/${DRONE_ID}] waiting for mission ${MISSION_ID} to open on L2 (my registration)…" >&2
+gi=0
+while :; do
+    # starkli prints the ContractAddress as a JSON array, e.g. ["0x06d9…"]
+    # (or ["0x0"] when unset). Pull out the first 0x… token so the zero-check
+    # runs on the raw felt, not the bracketed/quoted string.
+    raw=$(starkli call "$CONV_ADDR" get_drone_addr "$MISSION_ID" "$DRONE_ID" \
+            --rpc "$RPC_URL" 2>/dev/null | grep -oE '0x[0-9a-fA-F]+' | head -n1)
+    # NONZERO iff, after dropping the 0x prefix and every '0' digit, something
+    # remains. Handles 0x0 / 0x000…0 (not ready) vs 0x06d9… (ready); an empty
+    # raw (call failed / reverted) is also treated as not-ready by the guard.
+    nz=$(printf '%s' "${raw#0x}" | tr -d '0')
+    if [ -n "$raw" ] && [ -n "$nz" ]; then
+        echo "[submit/${DRONE_ID}] mission open — registered as ${raw}" >&2
+        break
+    fi
+    gi=$((gi + 1))
+    if [ "$gi" -ge "$GATE_TRIES" ]; then
+        echo "[submit/${DRONE_ID}] TIMEOUT: mission ${MISSION_ID} not open after $((GATE_TRIES * GATE_SLEEP))s" >&2
+        exit 1
+    fi
+    sleep "$GATE_SLEEP"
+done
 
 # 4. submit my own telemetry tx (param order matches lib.cairo:
 #    mission_id drone_id <cells×4> <nonce H pub r s> <track×3>)
