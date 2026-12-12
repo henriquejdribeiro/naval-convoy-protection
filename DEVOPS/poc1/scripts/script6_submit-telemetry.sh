@@ -7,20 +7,21 @@
 #
 # This script is a THIN ORCHESTRATOR. It only:
 #   1. resolves the mission context (which mission, which convoy_protocol
-#      address, which L2 RPC) for <swarm>/<drone_id>,
-#   2. DELIVERS this drone's OWN cells fixture into its machine container with
-#      `docker cp` — isolation-preserving: a drone only ever holds its own
-#      telemetry (no shared mount, never another drone's data), and
-#   3. hands the mission context (env) to the drone's OWN machine container,
-#      which runs LAYER2/poc1/node/submit_telemetry.sh to gate on L2
-#      registration, STAMP the fixture with the mission's ts_start (read from
-#      L2), sign + submit — entirely by itself.
+#      address, which L2 RPC) for <swarm>/<drone_id>, and
+#   2. hands that context (env) to the drone's OWN machine container, which runs
+#      LAYER2/poc1/node/submit_telemetry.sh to read its mounted fixture, gate on
+#      L2 registration, STAMP it with the mission's ts_start (read from L2),
+#      sign + submit.
 #
-# The drone owns the action; the key never leaves convoy-machine-<swarm>-<id>.
+# Phase 3 (final) — NO data push and NO scenario selection here. Each drone has
+# exactly ONE fixture MOUNTED read-only into its container from the node layer at
+# a fixed path:  /mission/cells.json  (docker-compose.l2.yml resolves
+# ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO}/<sw>_<id>.json at bring-up). The
+# drone flies the single mission the factory loaded onto it — the operator never
+# touches, copies or chooses telemetry; this script just triggers the drone.
 #
-# cells.json is now a TIMELESS fixture (geometry + offset schedule, baseline
-# ts_start=0) produced once by script5_generate-mission.py; the drone adds the
-# real mission time itself (generate_telemetry.sh).
+# Vanished drones carry a {"vanished": true} marker fixture; the drone reads it
+# and stands down (no submit) — that swarm then HOLDs for lack of its telemetry.
 # =============================================================================
 
 set -euo pipefail
@@ -28,7 +29,7 @@ set -euo pipefail
 REPO_ROOT="${HOST_REPO_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 RPC_VERSION="0.8.1"
 KEYSTORE_PWD="convoy"
-CELLS_DEST="/tmp/cells.json"          # where the drone finds its own fixture
+CELLS_MOUNT="/mission/cells.json"     # fixed in-container path of the mounted fixture
 
 # ── Arg parsing ─────────────────────────────────────────────────────────────
 if [ $# -lt 3 ]; then
@@ -37,13 +38,14 @@ if [ $# -lt 3 ]; then
 fi
 SWARM="$1"
 DRONE_ID="$2"
-CELLS_JSON="$3"
+CELLS_JSON="$3"                        # host path (for logging + a sanity check)
 
 case "${SWARM}" in alpha|bravo) ;; *) echo "swarm must be alpha|bravo"; exit 2;; esac
 if ! [[ "${DRONE_ID}" =~ ^[1-5]$ ]]; then
     echo "drone_id must be 1..5" >&2; exit 2
 fi
-[ -f "${CELLS_JSON}" ] || { echo "missing cells file: ${CELLS_JSON}"; exit 2; }
+# Sanity: the mounted fixture should exist on the host (with markers, always true).
+[ -f "${CELLS_JSON}" ] || { echo "[submit/${SWARM}/${DRONE_ID}] no fixture (${CELLS_JSON}) — nothing mounted, skipping"; exit 0; }
 
 MISSION_ID=$( [ "${SWARM}" = "alpha" ] && echo 1 || echo 2 )
 MADARA_HOST="convoy-madara-${SWARM}"
@@ -60,25 +62,21 @@ UP="${SWARM^^}"
 CONV_ADDR=$(grep "^CONVOY_PROTOCOL_ADDR_${UP}=" "${CONV_ENV}" | cut -d= -f2)
 [ -z "${CONV_ADDR}" ] && { echo "no convoy_protocol address"; exit 1; }
 
-# ── Deliver this drone's OWN fixture into its container, then it submits itself ─
 echo
 echo "[submit/${SWARM}/${DRONE_ID}] drone signs + submits its own telemetry (in ${MACHINE})"
 echo "  mission_id:  ${MISSION_ID}"
 echo "  drone_id:    ${DRONE_ID}"
 echo "  contract:    ${CONV_ADDR}"
 echo "  RPC:         ${RPC_URL}"
-echo "  cells_file:  ${CELLS_JSON}  ->  ${MACHINE}:${CELLS_DEST}"
+echo "  cells_file:  ${CELLS_MOUNT}  (mission fixture mounted read-only at boot)"
 echo
 
-# (2) isolation-preserving delivery: ONLY this drone's fixture, into this drone.
-MSYS_NO_PATHCONV=1 docker cp "${CELLS_JSON}" "${MACHINE}:${CELLS_DEST}"
-
-# (3) the drone reads its own copy (CELLS_SRC), gates, stamps, signs, submits.
+# The drone reads its OWN mounted fixture (CELLS_SRC), gates, stamps, signs, submits.
 MSYS_NO_PATHCONV=1 docker exec \
     -e CONV_ADDR="${CONV_ADDR}" \
     -e MISSION_ID="${MISSION_ID}" \
     -e DRONE_ID="${DRONE_ID}" \
     -e RPC_URL="${RPC_URL}" \
     -e KEYSTORE_PWD="${KEYSTORE_PWD}" \
-    -e CELLS_SRC="${CELLS_DEST}" \
+    -e CELLS_SRC="${CELLS_MOUNT}" \
     "${MACHINE}" sh /app/submit_telemetry.sh 2>&1 | tail -18

@@ -4,22 +4,26 @@
 # container (convoy-machine-<swarm>-<id>, image convoy-prover-api: has
 # python3 + cairo-lang + starkli). The drone does its WHOLE submit itself.
 #
-# ORDER (important): read own fixture → GATE on L2 registration → STAMP the
-# fixture's offset schedule with this mission's real ts_start (read on-chain) →
-# SIGN the stamped cells → SUBMIT. Stamp MUST precede sign: the commitment
-# hashes cells_ts (sign_telemetry.py / hash_cells_with_nonce), so the signature
-# has to cover the final timestamps.
+# ORDER (important): read own fixture → VANISH check → GATE on L2 registration →
+# STAMP the fixture's offset schedule with this mission's real ts_start (read on
+# chain) → SIGN the stamped cells → SUBMIT. Stamp MUST precede sign: the
+# commitment hashes cells_ts, so the signature has to cover the final timestamps.
 #
-# B1 — the drone reads ITS OWN telemetry, delivered into THIS container by the
-# orchestrator via `docker cp` (env CELLS_SRC): never a shared mount, never
-# another drone's data. stdin is a legacy fallback (and is treated as already
-# absolute — not re-stamped).
+# Phase 3 — the drone reads ITS OWN fixture MOUNTED read-only into this container
+# from the node layer (env CELLS_SRC = /scenarios/<scenario>/<sw>_<id>.json):
+# never a shared mount, never another drone's data, present from boot. The
+# operator never copies or touches telemetry. stdin remains a legacy fallback
+# (treated as already-absolute — not re-stamped).
+#
+# VANISH: a drone lost on a given mission carries a marker fixture
+# ({"vanished": true}); on reading it the drone stands down (exit 0) — no gate,
+# no submit. The absence of its telemetry on L2 is what makes that swarm HOLD.
 #
 #   env:    CONV_ADDR    convoy_protocol L2 address for this swarm
 #           MISSION_ID   1 (alpha) | 2 (bravo)
 #           DRONE_ID     1..5
 #           RPC_URL      L2 RPC the drone submits through
-#           CELLS_SRC    in-container path to my own fixture (docker cp'd in);
+#           CELLS_SRC    in-container path to my own mounted fixture;
 #                        if unset/missing, fall back to reading stdin
 #           KEYSTORE     default /key/keystore.json  (the drone's own key)
 #           KEYSTORE_PWD default convoy
@@ -35,11 +39,11 @@ set -eu
 KEYSTORE="${KEYSTORE:-/key/keystore.json}"
 KEYSTORE_PWD="${KEYSTORE_PWD:-convoy}"
 
-CELLS_RAW="/tmp/cells-raw.$$.json"   # my static fixture (geometry + offsets)
+CELLS_RAW="/tmp/cells-raw.$$.json"   # my fixture as mounted (geometry + offsets)
 CELLS="/tmp/cells.$$.json"           # stamped with THIS mission's ts_start
 trap 'rm -f "$CELLS_RAW" "$CELLS"' EXIT
 
-# Read my own fixture (docker cp'd in via CELLS_SRC), else legacy stdin.
+# Read my own fixture (mounted in via CELLS_SRC), else legacy stdin.
 CELLS_SRC="${CELLS_SRC:-}"
 if [ -n "$CELLS_SRC" ] && [ -f "$CELLS_SRC" ]; then
     echo "[submit/${DRONE_ID}] reading my own telemetry fixture: ${CELLS_SRC}" >&2
@@ -48,6 +52,13 @@ if [ -n "$CELLS_SRC" ] && [ -f "$CELLS_SRC" ]; then
 else
     cat > "$CELLS_RAW"                # legacy: already-absolute cells on stdin
     STAMP=0
+fi
+
+# 0. VANISH: a lost drone's fixture declares no telemetry. Stand down cleanly —
+#    nothing to gate, stamp, sign or submit; the swarm HOLDs for lack of it.
+if grep -q '"vanished"[[:space:]]*:[[:space:]]*true' "$CELLS_RAW" 2>/dev/null; then
+    echo "[submit/${DRONE_ID}] vanished this mission — no telemetry to submit, standing down" >&2
+    exit 0
 fi
 
 # 1. READINESS GATE: wait until THIS drone is registered on L2 before anything
