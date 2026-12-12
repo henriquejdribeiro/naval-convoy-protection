@@ -1,5 +1,5 @@
 # =============================================================================
-# convoy-simulator — containerised headless launcher (SIMULATOR/cli/convoy.py).
+# convoy-cli — containerised headless launcher (SIMULATOR/cli/convoy.py).
 #
 # Removes host Python/questionary: the host needs only Docker + git. The launcher
 # drives the whole stack as SIBLING containers through the mounted docker socket
@@ -7,7 +7,7 @@
 # bind-mounted at RUNTIME by convoy.sh, so this image is pure toolchain — no repo
 # is COPY'd in, and it rarely needs a rebuild.
 #
-#   build:  docker build -t convoy-simulator:latest SIMULATOR/cli/
+#   build:  docker build -t convoy-cli:latest SIMULATOR/cli/
 #   run:    (handled by convoy.sh — mounts repo at ${HOST_REPO_ROOT} + the socket)
 # =============================================================================
 FROM docker:cli

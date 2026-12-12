@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # convoy_cli.sh — runs the headless launcher (convoy.py) INSIDE the
-# convoy-simulator container, so the host needs only Docker + git (no host
+# convoy-cli container, so the host needs only Docker + git (no host
 # Python/questionary). The launcher drives the whole stack as sibling
 # containers through the mounted docker socket — docker-out-of-docker, the
 # same model as convoy-devops.
@@ -38,10 +38,10 @@ esac
 # noise we never print it — log to a temp file, show one line, and only dump the
 # log if the build fails. The single status line is then erased in place so the
 # menu is effectively the only thing on screen.
-if ! docker image inspect convoy-simulator:latest >/dev/null 2>&1; then
-  printf '[convoy] building convoy-simulator (first run only)… '
+if ! docker image inspect convoy-cli:latest >/dev/null 2>&1; then
+  printf '[convoy] building convoy-cli (first run only)… '
   build_log="$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/convoy-build.$$.log")"
-  if DOCKER_BUILDKIT=1 docker build --progress=plain -t convoy-simulator:latest \
+  if DOCKER_BUILDKIT=1 docker build --progress=plain -t convoy-cli:latest \
        SIMULATOR/cli/ >"${build_log}" 2>&1; then
     rm -f "${build_log}"
     printf '\r\033[2K'   # \r + erase-line: wipe the status line
@@ -56,4 +56,4 @@ MSYS_NO_PATHCONV=1 exec docker run -it --rm \
   -v "${SRC}:${HOST_REPO_ROOT}" \
   -w "${HOST_REPO_ROOT}" \
   -e HOST_REPO_ROOT="${HOST_REPO_ROOT}" \
-  convoy-simulator:latest "$@"
+  convoy-cli:latest "$@"
