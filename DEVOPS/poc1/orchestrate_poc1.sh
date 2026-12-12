@@ -41,7 +41,7 @@ phase submit
 echo "════════════ [6/7] submit telemetry — 2 swarms × 5 drones ════════════"
 for sw in alpha bravo; do
   for d in 1 2 3 4 5; do
-      bash "$S/script6_submit-telemetry.sh" "$sw" "$d" "SIMULATOR/poc1/demo/scenarios/${SCENARIO}/${sw}_${d}.json"
+      bash "$S/script6_submit-telemetry.sh" "$sw" "$d" "LAYER2/poc1/scenarios/${SCENARIO}/${sw}_${d}.json"
   done
 done
 

@@ -61,7 +61,7 @@ Scenarios (mirror the L1 Registry's dual-flank outcomes):
   --scenario dual-dropout             -> alpha[3] vanish + bravo[4] midflight -> HOLD
 
 Usage:
-  python3 SIMULATOR/poc1/demo/scripts/script5_generate-mission.py --scenario both-safe --output-dir SIMULATOR/poc1/demo/scenarios/
+  python3 SIMULATOR/poc1/demo/scripts/script5_generate-mission.py --scenario both-safe --output-dir LAYER2/poc1/scenarios/
 
 Output layout (one subdirectory per scenario):
   <output-dir>/<scenario>/alpha_1.json .. alpha_5.json
@@ -392,7 +392,7 @@ def main() -> int:
     )
     ap.add_argument("--scenario", choices=sorted(SCENARIOS.keys()), required=True,
                     help="which dual-flank outcome to generate")
-    ap.add_argument("--output-dir", type=Path, default=Path("SIMULATOR/poc1/demo/scenarios"),
+    ap.add_argument("--output-dir", type=Path, default=Path("LAYER2/poc1/scenarios"),
                     help="directory to write the per-drone input JSONs")
     ap.add_argument("--seed", type=int, default=42,
                     help="base RNG seed for deterministic generation (default: 42)")

@@ -51,7 +51,7 @@ POCS = {
     "poc1": {
         "title": "PoC1 — corridor clearance (2 swarms x 5 drones -> dual-safe advance)",
         "script0": REPO_ROOT / "SIMULATOR/poc1/demo/scripts/script0_devops.sh",
-        "scenarios_dir": REPO_ROOT / "SIMULATOR/poc1/demo/scenarios",
+        "scenarios_dir": REPO_ROOT / "LAYER2/poc1/scenarios",
         "pick_scenario": True,
         "default_scenario": "both-safe",
     },
