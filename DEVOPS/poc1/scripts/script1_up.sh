@@ -331,6 +331,7 @@ wait_healthy "convoy-madara-alpha" "madara-alpha (sequencer)"
 wait_healthy "convoy-madara-bravo" "madara-bravo (sequencer)"
 
 # ── Wave 2: the rest of the L2 stack + the full TLS mesh ──────────────────
+mkdir -p "${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l2"   # drones read the factory-published convoy_protocol address from here (ro mount)
 docker compose --project-directory . -f LAYER1/poc1/docker-compose.l1.yml -f LAYER1/poc1/docker-compose.tls.yml -f LAYER2/poc1/docker-compose.l2.yml -f LAYER2/poc1/docker-compose.tls.yml -f PROOF/poc1/docker-compose.tls.yml --profile l2 --profile tls up -d 2>&1 | tail -3
 
 wait_healthy "convoy-pathfinder-alpha-1" "pathfinder-alpha-1 (leader archive)"

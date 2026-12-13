@@ -38,12 +38,29 @@ bash "$S/script4_register-missions.sh" --swarm both
 
 
 phase submit
-echo "════════════ [6/7] submit telemetry — 2 swarms × 5 drones ════════════"
-for sw in alpha bravo; do
-  for d in 1 2 3 4 5; do
-      bash "$S/script6_submit-telemetry.sh" "$sw" "$d" "LAYER2/poc1/scenarios/${SCENARIO}/${sw}_${d}.json"
-  done
+echo "════════════ [6/7] drones fly autonomously — each submits its own telemetry ════════════"
+# No host trigger: every convoy-machine-<swarm>-<id> runs its OWN watcher from
+# boot (compose entrypoint watch-submit.sh) — it waits for its identity + the
+# factory-published convoy_protocol address, watches its L2 node for the mission
+# to open, then stamps -> signs -> submits itself. Here the orchestrator only
+# OBSERVES the drones' own logs (read-only; no exec) until each has submitted
+# or stood down, so proving reads a complete swarm.
+echo "[observe] waiting for all drones to submit on their own (read-only)…"
+machines="convoy-machine-alpha-1 convoy-machine-alpha-2 convoy-machine-alpha-3 convoy-machine-alpha-4 convoy-machine-alpha-5 convoy-machine-bravo-1 convoy-machine-bravo-2 convoy-machine-bravo-3 convoy-machine-bravo-4 convoy-machine-bravo-5"
+for _ in $(seq 1 240); do          # ~20 min budget while drones gate + submit
+    pending=""
+    for m in $machines; do
+        lg=$(docker logs --tail 40 "$m" 2>&1 || true)
+        case "$lg" in
+            *"submitted ✓"*|*"vanished this mission"*) : ;;                 # settled
+            *"submit FAILED"*) echo "[observe] $m reported submit FAILED — see its log" ;;  # terminal
+            *) pending="$pending $m" ;;
+        esac
+    done
+    [ -z "$pending" ] && { echo "[observe] all drones settled ✓"; break; }
+    sleep 5
 done
+[ -n "${pending:-}" ] && echo "[observe] still pending after budget:$pending (proving may read partial telemetry)"
 
 phase prove
 echo "════════════ [7/8] prove both swarms (sequential, isolated splits) ════════════"

@@ -145,7 +145,7 @@ x-pathfinder-bravo-template: &pathfinder-bravo-template
 # the swarm's Madara RPC; each instance sets its container_name + key volume.
 x-drone-machine-alpha-template: &drone-machine-alpha-template
   image: convoy-prover-api:latest            # cairo-lang (sign) + starkli (invoke)
-  entrypoint: ["sleep", "infinity"]          # idle holder; override the prover entrypoint
+  entrypoint: ["sh", "/app/watch-submit.sh"]          # idle holder; override the prover entrypoint
   environment:
     STARKNET_RPC:               http://convoy-madara-alpha:9944/rpc/v0.8.1
     STARKNET_ACCOUNT:           /key/account.json
@@ -156,7 +156,7 @@ x-drone-machine-alpha-template: &drone-machine-alpha-template
 
 x-drone-machine-bravo-template: &drone-machine-bravo-template
   image: convoy-prover-api:latest
-  entrypoint: ["sleep", "infinity"]
+  entrypoint: ["sh", "/app/watch-submit.sh"]
   environment:
     STARKNET_RPC:               http://convoy-madara-bravo:9944/rpc/v0.8.1
     STARKNET_ACCOUNT:           /key/account.json
@@ -222,102 +222,132 @@ services:
   machine-alpha-1:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-1
+    command: ["alpha", "1"]
     labels: { dev.dozzle.group: "Alpha 1 (drone)" }
     volumes:
       - drone-alpha-1-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
+      - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
       - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/alpha_1.json:/mission/cells.json:ro
   machine-alpha-2:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-2
+    command: ["alpha", "2"]
     labels: { dev.dozzle.group: "Alpha 2 (drone)" }
     volumes:
       - drone-alpha-2-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
+      - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
       - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/alpha_2.json:/mission/cells.json:ro
   machine-alpha-3:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-3
+    command: ["alpha", "3"]
     labels: { dev.dozzle.group: "Alpha 3 (drone)" }
     volumes:
       - drone-alpha-3-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
+      - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
       - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/alpha_3.json:/mission/cells.json:ro
   machine-alpha-4:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-4
+    command: ["alpha", "4"]
     labels: { dev.dozzle.group: "Alpha 4 (drone)" }
     volumes:
       - drone-alpha-4-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
+      - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
       - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/alpha_4.json:/mission/cells.json:ro
   machine-alpha-5:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-5
+    command: ["alpha", "5"]
     labels: { dev.dozzle.group: "Alpha 5 (drone)" }
     volumes:
       - drone-alpha-5-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
+      - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
       - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/alpha_5.json:/mission/cells.json:ro
   machine-bravo-1:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-1
+    command: ["bravo", "1"]
     labels: { dev.dozzle.group: "Bravo 1 (drone)" }
     volumes:
       - drone-bravo-1-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
+      - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
       - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/bravo_1.json:/mission/cells.json:ro
   machine-bravo-2:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-2
+    command: ["bravo", "2"]
     labels: { dev.dozzle.group: "Bravo 2 (drone)" }
     volumes:
       - drone-bravo-2-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
+      - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
       - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/bravo_2.json:/mission/cells.json:ro
   machine-bravo-3:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-3
+    command: ["bravo", "3"]
     labels: { dev.dozzle.group: "Bravo 3 (drone)" }
     volumes:
       - drone-bravo-3-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
+      - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
       - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/bravo_3.json:/mission/cells.json:ro
   machine-bravo-4:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-4
+    command: ["bravo", "4"]
     labels: { dev.dozzle.group: "Bravo 4 (drone)" }
     volumes:
       - drone-bravo-4-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
+      - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
       - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/bravo_4.json:/mission/cells.json:ro
   machine-bravo-5:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-5
+    command: ["bravo", "5"]
     labels: { dev.dozzle.group: "Bravo 5 (drone)" }
     volumes:
       - drone-bravo-5-key:/key
       - ./LAYER2/poc1/node/sign_telemetry.py:/app/sign_telemetry.py:ro
       - ./LAYER2/poc1/node/submit_telemetry.sh:/app/submit_telemetry.sh:ro
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
+      - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
       - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/bravo_5.json:/mission/cells.json:ro
 
   prover-api-bravo:
