@@ -55,16 +55,30 @@ bash "$S/script7_prove-swarm.sh" bravo
 split bravo_end
 
 phase advance
-echo "════════════ [8/8] wait for L1 dual-safe verdict → commander advances ════════════"
-# best-effort: a slow/failed prove must NOT abort the pipeline (orchestrator runs
-# under `set -e`). script8 still prints exactly why it held if it doesn't advance.
-bash "$S/script8_advance.sh" || echo "[orchestrate] step 8 did not complete (prove slow/failed or not dual-safe) — see script8 output above"
+echo "════════════ [8/8] commander advances autonomously (no host trigger) ════════════"
+# script8 is GONE. The commander runs its OWN watcher from boot (compose launches
+# LAYER1/poc1/node/watch-advance.sh). It watches L1 for dual-safe FOR ITSELF and
+# issues ADVANCE under its standing order / a human console / the game button.
+# Here the orchestrator only OBSERVES the node's decision — it triggers nothing.
+echo "[observe] following the commander's own decision via its log (read-only; no exec into the node)…"
+obs=0
+for _ in $(seq 1 240); do          # ~20 min budget while the two Stone proofs settle
+    lg=$(docker logs --tail 60 convoy-commander 2>&1 || true)
+    case "$lg" in
+        *"advanced (advanceCount"*) echo "[observe] commander ADVANCED the convoy ✓"; obs=1; break ;;
+        *"commander DENIED"*)       echo "[observe] commander HELD the convoy (decision: no)"; obs=1; break ;;
+        *"advance.sh failed"*)      echo "[observe] commander watcher reported an error — see its log"; obs=1; break ;;
+    esac
+    sleep 5
+done
+docker logs --tail 40 convoy-commander 2>&1 | sed 's/^/    [commander] /' || true
 phase end
 
 echo
 echo "════════════ PoC1 launched ════════════"
-echo "If step 8 advanced: both swarm proofs verified on L1, convoy dual-safe, commander issued ADVANCE."
-echo "If it held: proving + L1 submission are still running ASYNC in the prover containers."
-echo "Re-check / finish manually:"
-echo "    docker logs -f convoy-prover-api-alpha / -bravo   # proving + submission"
-echo "    bash DEVOPS/poc1/scripts/script8_advance.sh        # re-run the wait→advance when ready"
+if [ "$obs" = "1" ]; then
+    echo "The commander node observed dual-safe and decided autonomously (see [commander] log above)."
+else
+    echo "Proving/submission may still be settling ASYNC — the commander advances on its own when dual-safe."
+    echo "Follow it:  docker logs -f convoy-commander"
+fi
