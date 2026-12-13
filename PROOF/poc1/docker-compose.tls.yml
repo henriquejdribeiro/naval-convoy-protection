@@ -7,10 +7,10 @@ services:
   convoy-tls-node1b: { environment: { CLIENT_TUNNELS: "15545:convoy-tls-shipb:8545 15000:convoy-tls-shipb:9000" } }   # bravo → ship B
 
   prover-api-alpha:
-    entrypoint: ["/bin/sh","-c","exec /app/entrypoint.sh"]   # N:B no PRIVATE_KEY export in TLS mode
+    entrypoint: ["/bin/sh","-c","sh /app/watch-prove.sh & exec /app/entrypoint.sh"]   # N:B no PRIVATE_KEY export in TLS mode
     environment: { SUBMIT_ENDPOINT: "http://convoy-tls-node1:15000" }
   prover-api-bravo:
-    entrypoint: ["/bin/sh","-c","exec /app/entrypoint.sh"]
+    entrypoint: ["/bin/sh","-c","sh /app/watch-prove.sh & exec /app/entrypoint.sh"]
     environment: { SUBMIT_ENDPOINT: "http://convoy-tls-node1b:15000" }
   l1-shim-alpha: { environment: { BESU_UPSTREAM: "http://convoy-tls-node1:15545" } }   # → ship F over mTLS
   l1-shim-bravo: { environment: { BESU_UPSTREAM: "http://convoy-tls-node1b:15545" } }  # → ship B over mTLS

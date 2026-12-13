@@ -3,7 +3,7 @@
 #
 # You start it with SIMULATOR/poc1/demo/scripts/script0_devops.sh (the only script
 # you run on the host). On boot it runs DEVOPS/poc1/orchestrate_poc1.sh, which runs
-# the whole PoC (script1 … script7) from INSIDE this container.
+# the whole PoC (script1 … script4) from INSIDE this container.
 #
 # How it reaches the host Docker daemon:
 #   - /var/run/docker.sock is mounted → `docker run` / `docker compose` issued

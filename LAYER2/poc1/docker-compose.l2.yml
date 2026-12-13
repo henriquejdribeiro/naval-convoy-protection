@@ -188,10 +188,12 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - 'export PRIVATE_KEY="$$(cat /key/pk)"; exec /app/entrypoint.sh'
+      - 'export PRIVATE_KEY="$$(cat /key/pk)"; sh /app/watch-prove.sh & exec /app/entrypoint.sh'
     volumes:
       - prover-alpha-output:/proofs
       - relay-alpha-key:/key
+      - ./PROOF/poc1/node/watch-prove.sh:/app/watch-prove.sh:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
     environment:
       STONE_OUTPUT_DIR:  /proofs
       SWARM:             alpha
@@ -362,10 +364,12 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - 'export PRIVATE_KEY="$$(cat /key/pk)"; exec /app/entrypoint.sh'
+      - 'export PRIVATE_KEY="$$(cat /key/pk)"; sh /app/watch-prove.sh & exec /app/entrypoint.sh'
     volumes:
       - prover-bravo-output:/proofs
       - relay-bravo-key:/key
+      - ./PROOF/poc1/node/watch-prove.sh:/app/watch-prove.sh:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
     environment:
       STONE_OUTPUT_DIR:  /proofs
       SWARM:             bravo

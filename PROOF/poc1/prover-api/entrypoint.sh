@@ -322,7 +322,7 @@ while true; do
         if [ -f "${INPUT_PATH}" ]; then
             prove_one "${INPUT_PATH}" "${TAG}" || echo "[!] prove failed for ${TAG}"
         else
-            echo "[!] no swarm input at ${INPUT_PATH} — run script7_prove-swarm.sh ${SWARM} first"
+            echo "[!] no swarm input at ${INPUT_PATH} — watch-prove.sh fetches it when the swarm completes on L2"
         fi
 
         echo "DONE" > "${OUTPUT_DIR}/prove_result"

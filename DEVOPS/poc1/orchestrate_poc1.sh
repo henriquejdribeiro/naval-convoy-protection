@@ -63,13 +63,29 @@ done
 [ -n "${pending:-}" ] && echo "[observe] still pending after budget:$pending (proving may read partial telemetry)"
 
 phase prove
-echo "════════════ [7/8] prove both swarms (sequential, isolated splits) ════════════"
-split alpha_start
-bash "$S/script7_prove-swarm.sh" alpha
-split alpha_end
-split bravo_start
-bash "$S/script7_prove-swarm.sh" bravo
-split bravo_end
+echo "════════════ [7/8] provers prove autonomously — each fetches + proves its own swarm ════════════"
+# No host trigger: each convoy-prover-api-<swarm> runs its OWN watch-prove.sh — it
+# senses when its swarm has fully reported on L2 (all n_drones submitted), self-
+# fetches the swarm telemetry, and triggers its own engine to prove + submit. A
+# swarm still incomplete at its mission window deadline DECLINES (no proof -> no
+# verdict -> convoy HOLDs). The orchestrator only OBSERVES (read-only; no exec);
+# proving + L1 submission then run async, and step 8 waits for the dual-safe verdict.
+split prove_start
+echo "[observe] waiting for both provers to decide (fetch+prove, or hold)…"
+for _ in $(seq 1 240); do
+    pend=""
+    for sw in alpha bravo; do
+        lg=$(docker logs --tail 200 "convoy-prover-api-$sw" 2>&1 || true)
+        case "$lg" in
+            *"triggering prove+submit"*) : ;;
+            *"DECLINING to prove"*) echo "[observe] $sw prover declined — swarm incomplete, will HOLD" ;;
+            *) pend="$pend $sw" ;;
+        esac
+    done
+    [ -z "$pend" ] && { echo "[observe] both provers engaged ✓ (proving + L1 submission run async)"; break; }
+    sleep 5
+done
+split prove_end
 
 phase advance
 echo "════════════ [8/8] commander advances autonomously (no host trigger) ════════════"
