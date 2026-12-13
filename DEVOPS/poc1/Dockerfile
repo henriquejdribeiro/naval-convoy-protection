@@ -28,7 +28,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # ── What the pipeline actually runs INSIDE the factory ───────────────────────
 #   bash                   orchestrate_poc1.sh + script1..7 are bash
 #   coreutils grep sed gawk text wrangling in every script (cut/tr/seq/awk/…)
-#   python3                script5_generate-mission.py (standard library only)
+#   python3                in-container helpers (hashing, JSON wrangling; stdlib only)
 #   curl                   script1 L1 health polling + eth_getCode probes
 #   ca-certificates        TLS roots for the https downloads below + curl calls
 #   openssl                the factory's CA — gen-certs.sh mints + signs certs

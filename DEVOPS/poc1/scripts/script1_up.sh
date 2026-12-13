@@ -353,13 +353,9 @@ echo "════════════════════════�
 echo "    ./DEVOPS/poc1/scripts/script2_deploy-l2.sh --swarm both"
 echo "    ./DEVOPS/poc1/scripts/script3_generate-drone-accounts.sh --swarm both"
 echo "    ./DEVOPS/poc1/scripts/script4_register-missions.sh --swarm both"
-echo "    python3 DEVOPS/poc1/scripts/script5_generate-mission.py --scenario both-safe"
-echo "    for swarm in alpha bravo; do"
-echo "        for did in 1 2 3 4 5; do"
-echo "            f=LAYER2/poc1/scenarios/both-safe/\${swarm}_\${did}.json"
-echo "            [ -f \"\$f\" ] && ./DEVOPS/poc1/scripts/script6_submit-telemetry.sh \$swarm \$did \"\$f\""
-echo "        done"
-echo "    done"
+echo "    # after step 4, the drones submit AUTONOMOUSLY — each"
+echo "    #   convoy-machine-<swarm>-<id> watches its own L2 node for the"
+echo "    #   mission to open and submits its own telemetry (no manual step)."
 echo "    
 
 docker run --rm --network convoy-l1 ghcr.io/foundry-rs/foundry:latest \

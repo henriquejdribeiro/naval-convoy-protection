@@ -277,9 +277,9 @@ echo ""
 #     trigger per drone.
 #   - the literal "ALL" or one of the scenario shortcuts below — each
 #     iterates the matching scenario directory under /proofs/missions/.
-#     Directory names mirror script5_generate-mission.py's --scenario verbatim
-#     so you can `python3 scripts/script5_generate-mission.py --scenario foo
-#     --output-dir /proofs/missions/foo/` and then trigger ALL_FOO.
+#     Directory names mirror the scenario fixtures in LAYER2/poc1/scenarios/
+#     verbatim, so dropping a scenario dir under /proofs/missions/foo/ and
+#     triggering ALL_FOO iterates it.
 #
 #       ALL or ALL_SAFE        →  missions/both-safe/          (10/10 SAFE)
 #       ALL_UNSAFE             →  missions/both-unsafe/        (alpha3+bravo3 fail)
@@ -297,8 +297,8 @@ echo ""
 #                                   the worst-case scenario, both swarms
 #                                   stay in pending state
 #
-# A vanish_manifest.json in the scenario directory (emitted by
-# script5_generate-mission.py) is announced at the top of the run so the
+# A vanish_manifest.json in the scenario directory (shipped with the
+# scenario fixtures) is announced at the top of the run so the
 # operator sees the sector blackouts before any proving starts.
 while true; do
     if [ -f "${OUTPUT_DIR}/prove_trigger" ]; then

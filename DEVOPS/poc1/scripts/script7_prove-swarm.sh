@@ -9,7 +9,7 @@
 # to the L1 Verifier via convoy-submitter → registerSwarmProof.
 #
 # Run AFTER all 5 drones of the swarm have submitted signed telemetry
-# (5× script6_submit-telemetry.sh <swarm> <1..5> <cells.json>).
+# (each convoy-machine-<swarm>-<id> submits its own telemetry autonomously).
 #
 # Usage:
 #   ./SIMULATOR/poc1/demo/scripts/script7_prove-swarm.sh alpha

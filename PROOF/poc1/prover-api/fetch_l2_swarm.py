@@ -36,7 +36,7 @@ def fetch_drone(rpc, contract, mid, did):
     n_cells = starkli_call(rpc, contract, "get_n_cells", [str(mid), str(did)])[0]
     if n_cells == 0:
         raise SystemExit(f"[fetch] no telemetry on L2 for mission {mid}, drone {did} "
-                         f"— did all 5 drones run script6_submit-telemetry.sh?")
+                         f"— did all 5 drones submit their own telemetry (watch-submit.sh)?")
     cx, cy, cp, cts = [], [], [], []
     for i in range(n_cells):
         x, y, p, ts = starkli_call(rpc, contract, "get_cell", [str(mid), str(did), str(i)])[:4]
@@ -47,7 +47,7 @@ def fetch_drone(rpc, contract, mid, did):
     sig_r, sig_s = starkli_call(rpc, contract, "get_signature", [str(mid), str(did)])[:2]
     if pubkey == 0 or (sig_r == 0 and sig_s == 0):
         raise SystemExit(f"[fetch] drone {did}: no signature on L2 — submit via the "
-                         f"signed script6_submit-telemetry.sh (get_pubkey/get_signature are 0)")
+                         f"signed their telemetry via watch-submit.sh (get_pubkey/get_signature are 0)")
     print(f"[fetch]  drone {did}: {n_cells} cells, pubkey=0x{pubkey:064x}")
     return dict(n_cells=n_cells, cells_x=cx, cells_y=cy, cells_p_contact=cp, cells_ts=cts,
                 cells_nonce=nonce, drone_pubkey=pubkey, sig_r=sig_r, sig_s=sig_s)
