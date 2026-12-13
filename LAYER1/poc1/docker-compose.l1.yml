@@ -35,7 +35,8 @@ services:
       BRAVO: "2"
       SPEED: "100"
       AUTO_DECISION: "${CONVOY_COMMANDER_DECISION:-yes}"
-    entrypoint: ["sh","-c","sh /node/watch-advance.sh; echo '[commander] watcher exited — idling'; sleep infinity"]
+      AUTO_OPEN_DECISION: "${CONVOY_COMMANDER_OPEN:-yes}"
+    entrypoint: ["sh","-c","sh /node/watch-open.sh & sh /node/watch-advance.sh; echo '[commander] watcher exited — idling'; sleep infinity"]
     volumes:
       - ./LAYER1/poc1/node:/node:ro
       - ship-d-key:/key          # commander key (/key/pk) — signs ADVANCE

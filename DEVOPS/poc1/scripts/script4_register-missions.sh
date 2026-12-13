@@ -16,10 +16,13 @@
 #   safe_area_verify_<swarm>.cairo circuits + compute_area_hash.py). The factory
 #   derives its own provisioning data — it does not reach into a swarm's prover.
 #
-#   COMMANDER (at sea, convoy-ship-d-key) — the order itself, run INSIDE the
-#   commander's own standing container (convoy-commander), each a node action:
+#   COMMANDER (at sea, convoy-ship-d-key) — the L1 mission anchor, run INSIDE the
+#   commander's own standing container (convoy-commander) as a node action:
 #     • LAYER1/poc1/node/register.sh      → Registry.register(...)   (L1 anchor)
-#     • LAYER1/poc1/node/open-mission.sh  → Registry.openMission(..) (L1→L2 send)
+#   openMission (the L1→L2 LAUNCH) is NO LONGER here — it is AUTONOMOUS: the
+#   commander's own LAYER1/poc1/node/watch-open.sh fires it once it sees the
+#   mission registered + configured (the 2nd commander button; pairs with
+#   watch-advance). No host exec.
 #
 # Prereqs: L1 up + contracts deployed; L2 up + convoy_protocol deployed; 5 OZ
 #   drone accounts per swarm; convoy-commander + convoy-deploy-l1 running
@@ -184,14 +187,9 @@ register_swarm() {
         echo "[register/${swarm}]   drone ${did}: [xStart yStart width height coverTarget] = ${rec}"
     done
 
-    # ── COMMANDER action #2: open mission (L1→L2 send) — inside convoy-commander ─
-    echo "[register/${swarm}] commander: openMission(${mid}) → L1→L2 open_mission"
-    MSYS_NO_PATHCONV=1 docker exec \
-        -e REGISTRY_ADDR="${REGISTRY_ADDR}" \
-        -e MISSION_ID="${mid}" \
-        -e L1_RPC="${COMMANDER_RPC}" \
-        -e FEE="0.1ether" \
-        "${COMMANDER}" sh /node/open-mission.sh
+    # ── open_mission is now AUTONOMOUS — the commander's own watch-open.sh fires
+    #    Registry.openMission itself once it sees this mission registered +
+    #    configured on L1. script4 no longer execs it (the 2nd commander button). ─
 
     echo "[register/${swarm}] OK"
 }
@@ -216,5 +214,5 @@ case "${SWARM_FILTER}" in
     *) echo "[register] --swarm must be alpha | bravo | both"; exit 2 ;;
 esac
 
-echo "[register] missions anchored on L1 (commander register) + L1→L2 open_mission sent (commander openMission)"
-echo "[register] both swarms auto-consume open_mission via their own core (--sequencer L1 sync)"
+echo "[register] missions anchored on L1 (commander register) + config pinned (factory)"
+echo "[register] open_mission is AUTONOMOUS — the commander's watch-open.sh fires openMission itself once each mission is registered + configured (no host trigger)"

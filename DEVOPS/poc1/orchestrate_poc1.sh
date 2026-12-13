@@ -36,6 +36,21 @@ export TS_START="$(date +%s)"
 echo "════════════ [4/7] register missions (order ts_start=${TS_START}) ════════════"
 bash "$S/script4_register-missions.sh" --swarm both
 
+phase open
+echo "════════════ [5/8] commander opens the missions autonomously (no host trigger) ════════════"
+# openMission moved OUT of script4 into the commander's OWN watch-open.sh (launched
+# from boot by compose, alongside watch-advance). It watches L1 until each mission
+# is registered + configured, then fires Registry.openMission ITSELF under its
+# standing order / console / game button. The orchestrator only OBSERVES.
+echo "[observe] waiting for the commander to open both missions on its own (read-only)…"
+for _ in $(seq 1 60); do           # ~5 min budget
+    lg=$(docker logs --tail 60 convoy-commander 2>&1 || true)
+    case "$lg" in
+        *"both missions OPEN"*) echo "[observe] commander opened both missions ✓"; break ;;
+        *"open FAILED"*)        echo "[observe] commander watcher reported an open error — see its log" ;;
+    esac
+    sleep 5
+done
 
 phase submit
 echo "════════════ [6/7] drones fly autonomously — each submits its own telemetry ════════════"
