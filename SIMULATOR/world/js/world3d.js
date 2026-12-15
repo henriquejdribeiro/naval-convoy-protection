@@ -314,6 +314,11 @@
     const lat = Math.max(WORLD.latMin, Math.min(WORLD.latMax, g.userData.lat + dLat));
     g.userData.lon = lon; g.userData.lat = lat;
     g.position.x = lonToX(lon); g.position.z = latToZ(lat);
+    if (dLon || dLat) {                                   // yaw the model toward its heading (0 = north/rest)
+      const yaw = Math.atan2(-dLon, dLat);
+      const d = Math.atan2(Math.sin(yaw - g.rotation.y), Math.cos(yaw - g.rotation.y));
+      g.rotation.y += d * 0.25;                           // smooth turn toward heading
+    }
     recordSample(g); updateSelHud();
   }
   function select(g) {
@@ -428,6 +433,7 @@
   // ── external API for the guided demo (js/demo.js) ────────────────────────
   function byId(id) { for (const g of bodies) if (g.userData.id === id) return g; return null; }
   const demoTracks = [], demoTiles = [], demoTrail = Object.create(null);
+  const coverTiles = Object.create(null);  // game: persistent keyed water-coverage layer (survives clearTracks)
   window.convoyWorld = {
     factoryPos: { lon: facLon, lat: facLat },
     drones: ['a1','a2','a3','a4','a5','b1','b2','b3','b4','b5'],
@@ -455,6 +461,23 @@
       place(); buildGrid();
     },
     select(id) { select(byId(id)); },
+    screenOf(id) { const g = byId(id); if (!g) return null; const v = g.position.clone().project(camera); const w = host.clientWidth, h = host.clientHeight; return { x: (v.x*0.5+0.5)*w, y: (-v.y*0.5+0.5)*h, visible: v.z < 1 }; },
+    // ── game hooks ──────────────────────────────────────────────────────────
+    selectedId() { return selected ? selected.userData.id : null; },
+    // Persistent keyed coverage tile on the water, independent of the demo's
+    // clearTracks layer. Same key overwrites in place; clearCover() wipes all.
+    coverCell(key, lon, lat, hLon, hLat, color, opacity, y) {
+      if (coverTiles[key]) { scene.remove(coverTiles[key]); coverTiles[key].geometry.dispose(); coverTiles[key].material.dispose(); }
+      const w = Math.abs(lonToX(lon + hLon) - lonToX(lon - hLon));
+      const h = Math.abs(latToZ(lat + hLat) - latToZ(lat - hLat));
+      const m = new T.Mesh(new T.PlaneGeometry(w, h),
+        new T.MeshBasicMaterial({ color: color, transparent: true, opacity: opacity == null ? 0.3 : opacity, side: T.DoubleSide, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2; m.position.set(lonToX(lon), y == null ? 0.55 : y, latToZ(lat));
+      scene.add(m); coverTiles[key] = m; return m;
+    },
+    // Cheap recenter for the piloting chase-cam: move the target only (no grid rebuild).
+    follow(lon, lat) { target.set(lonToX(lon), 0, latToZ(lat)); place(); },
+    clearCover() { for (const k in coverTiles) { scene.remove(coverTiles[k]); coverTiles[k].geometry.dispose(); coverTiles[k].material.dispose(); delete coverTiles[k]; } },
     drawTrack(id, latlons, color) {
       const pts = latlons.map(p => new T.Vector3(lonToX(p.lon), 0.5, latToZ(p.lat)));
       const ln = new T.Line(new T.BufferGeometry().setFromPoints(pts),

@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
-"""serve.py — static server for the SIMULATOR world + drone telemetry writer.
+"""serve.py — static server for the SIMULATOR world + drone telemetry writer
++ the game's control bridge to the node containers.
 
 Drop-in replacement for `python3 -m http.server` (pure stdlib, no deps):
 
     python3 serve.py [port]          # default 8000
 
-Serves this directory (SIMULATOR/world) AND accepts telemetry the 3D sim
-posts as you fly a drone:
+Serves this directory (SIMULATOR/world) AND:
 
-    POST /api/telemetry/<drone>      body = telemetry JSON
-        -> writes SIMULATOR/telemetry/<drone>/<drone>_telemetry.json
+    POST /api/telemetry/<drone>      body = telemetry JSON (fly-a-drone writes)
+        -> writes SIMULATOR/poc1/game/telemetry/<drone>/<drone>_telemetry.json
 
-Bound to 127.0.0.1 only (it writes to disk, so it must not be reachable off
-this machine). <drone> is restricted to [A-Za-z0-9_-] so it can never escape
-the telemetry directory.
+    POST /api/exec                   body = {"node","action","args":[...]}
+        -> runs a WHITELISTED node script via `docker exec` (game controls)
+    GET  /api/stream?name=<node>     -> live `docker logs -f` as Server-Sent Events
+
+The exec/stream endpoints need the host docker socket mounted (convoy_world.sh
+does this). They are strictly whitelisted — only known node containers and
+known node scripts, with tightly-validated args — so the socket is a game
+controller, never an arbitrary shell.
+
+Bound to 127.0.0.1 only (it writes to disk + drives docker, so it must not be
+reachable off this machine). <drone> is restricted to [A-Za-z0-9_-] so it can
+never escape the telemetry directory.
 """
 import http.server
 import socketserver
@@ -22,9 +31,64 @@ import os
 import re
 import sys
 import datetime
+import subprocess
+import threading
 
 WEBAPP_DIR = os.path.dirname(os.path.abspath(__file__))      # SIMULATOR/world
 SIM_DIR = os.path.dirname(WEBAPP_DIR)                         # SIMULATOR
+# repo root as the docker daemon sees it (convoy_world.sh sets HOST_REPO_ROOT);
+# the factory bring-up (script0 + teardown) runs from here.
+REPO_ROOT = os.environ.get("HOST_REPO_ROOT") or os.path.dirname(SIM_DIR)
+BRINGUP_LOCK = threading.Lock()                              # one factory bring-up at a time
+
+
+# ── map a REAL running container name → (unit id, role) by naming convention ──
+# This is read live from `docker ps`; the game never gets the inventory from
+# the demo — it asks the bridge, which reports exactly what is running.
+def unit_of(n):
+    m = re.match(r"^convoy-ship-([a-f])$", n)
+    if m: return m.group(1).upper()
+    m = re.match(r"^convoy-tls-ship([a-f])$", n)
+    if m: return m.group(1).upper()
+    if n == "convoy-submitter-alpha" or n == "convoy-deployer-alpha": return "F"   # alpha relay = ship F
+    if n == "convoy-submitter-bravo" or n == "convoy-deployer-bravo": return "B"   # bravo relay = ship B
+    if n == "convoy-commander": return "D"                                         # commander rides ship D
+    for sw, lead in (("alpha", "a1"), ("bravo", "b1")):
+        if n == "convoy-madara-%s" % sw: return lead
+        if re.match(r"^convoy-(pathfinder|prover-api|l1-shim)-%s(-1)?$" % sw, n): return lead
+    m = re.match(r"^convoy-madara-(alpha|bravo)-([2-5])$", n)        # followers
+    if m: return ("a" if m.group(1) == "alpha" else "b") + m.group(2)
+    m = re.match(r"^convoy-machine-(alpha|bravo)-([1-5])$", n)       # per-drone signer
+    if m: return ("a" if m.group(1) == "alpha" else "b") + m.group(2)
+    m = re.match(r"^convoy-tls-node([1-5])(b?)$", n)                 # drone tls sidecars
+    if m: return ("b" if m.group(2) else "a") + m.group(1)
+    if re.match(r"^convoy-(devops|tls-devops|certificate-authority|deploy-l1|deployer-protocol|deployer-mission)$", n):
+        return "DEVOPS"
+    return None
+
+_ROLES = [
+    (r"^convoy-ship-[a-f]$",            "Besu QBFT validator"),
+    (r"^convoy-submitter-",             "ship-side L1 proof submitter"),
+    (r"^convoy-commander$",             "commander · opens mission + advance"),
+    (r"^convoy-madara-(alpha|bravo)$",  "Starknet sequencer (L2 block producer)"),
+    (r"^convoy-madara-(alpha|bravo)-[2-5]$", "follower full-node (syncs the sequencer)"),
+    (r"^convoy-pathfinder-",            "archive full-node (L2 RPC)"),
+    (r"^convoy-prover-api-",            "Stone STARK prover"),
+    (r"^convoy-l1-shim-",               "L1→L2 JSON-RPC shim"),
+    (r"^convoy-machine-",               "drone signer (ECDSA key custody)"),
+    (r"^convoy-tls-",                   "stunnel mTLS 1.3 edge"),
+    (r"^convoy-devops$",                "operator + CA · runs the pipeline"),
+    (r"^convoy-deploy-l1$",             "forge · one-shot L1 contract deploy"),
+    (r"^convoy-certificate-authority$", "mTLS certificate authority"),
+    (r"^convoy-deployer-protocol$",     "L2 convoy_protocol deployer"),
+    (r"^convoy-deployer-mission$",      "factory proof-toolkit (hashes)"),
+    (r"^convoy-deployer-(alpha|bravo)$", "L2 drone-account provisioner"),
+]
+def role_of(n):
+    for pat, role in _ROLES:
+        if re.match(pat, n):
+            return role
+    return ""
 TELEMETRY_DIR = os.path.join(SIM_DIR, "poc1", "game", "telemetry")
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
 BIND = os.environ.get("CONVOY_BIND", "127.0.0.1")   # world container sets 0.0.0.0; host default stays loopback
@@ -32,6 +96,22 @@ DRONE_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
 import glob
 RUN_STAT_RE = re.compile(r"(convoy-[\w-]+)=([\d.]+)%/([\d.]+)([KMG])iB")   # name, cpu%, memval, unit
+
+# ── game control bridge: whitelist of (action) → (node regex, script, maxargs) ──
+# serve.py holds the host docker socket, so it MUST only run known node scripts
+# on known containers — never an arbitrary command. Each game key maps to one
+# action here; anything else is rejected before docker is touched.
+NODE_RE = re.compile(r"^convoy-[a-z0-9-]{1,40}$")            # any convoy-* container
+ARG_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")              # one safe token
+ACTIONS = {
+    #  action        : (node-name regex,                         in-container script,          max args)
+    "open-mission": (re.compile(r"^convoy-commander$"),          "/node/open-mission.sh",      1),
+    "register":     (re.compile(r"^convoy-commander$"),          "/node/register.sh",          1),
+    "advance":      (re.compile(r"^convoy-commander$"),          "/node/advance.sh",           0),
+    "submit":       (re.compile(r"^convoy-machine-(alpha|bravo)-[1-5]$"), "/node/submit_telemetry.sh", 4),
+    "prove":        (re.compile(r"^convoy-prover-api-(alpha|bravo)$"),    "/app/watch-prove.sh",       1),
+}
+
 
 def _mib(v, u):
     v = float(v)
@@ -92,9 +172,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k):
         super().__init__(*a, directory=SIM_DIR, **k)
 
-    def _send_json(self, obj):
+    def _send_json(self, obj, code=200):
         body = json.dumps(obj).encode()
-        self.send_response(200)
+        self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -112,7 +192,156 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._node_log()
             except Exception as e:  # noqa: BLE001
                 return self.send_error(500, "log read failed: %s" % e)
+        if p == "/api/stream":
+            try:
+                return self._stream_logs()
+            except Exception as e:  # noqa: BLE001
+                return self.send_error(500, "stream failed: %s" % e)
+        if p == "/api/status":
+            try:
+                return self._status()
+            except Exception as e:  # noqa: BLE001
+                return self.send_error(500, "status failed: %s" % e)
+        if p == "/api/containers":
+            try:
+                return self._containers()
+            except Exception as e:  # noqa: BLE001
+                return self.send_error(500, "containers failed: %s" % e)
+        if p == "/api/bringup":
+            try:
+                return self._bringup()
+            except Exception as e:  # noqa: BLE001
+                return self.send_error(500, "bringup failed: %s" % e)
+        if p == "/api/teardown":
+            try:
+                return self._teardown()
+            except Exception as e:  # noqa: BLE001
+                return self.send_error(500, "teardown failed: %s" % e)
         return super().do_GET()
+
+    # ── tear the convoy down (DEVOPS/teardown.sh all), streamed SSE ──────────
+    def _teardown(self):
+        if not BRINGUP_LOCK.acquire(blocking=False):
+            return self.send_error(409, "a bring-up or teardown is already running")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        def emit(kind, line):
+            pre = ("event: %s\n" % kind) if kind else ""
+            self.wfile.write((pre + "data: " + line + "\n\n").encode("utf-8"))
+            self.wfile.flush()
+        try:
+            emit("", "[teardown] clearing the convoy (containers + volumes)…")
+            proc = subprocess.Popen(["bash", "DEVOPS/teardown.sh", "all"],
+                                    cwd=REPO_ROOT, env=dict(os.environ),
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            for raw in iter(proc.stdout.readline, b""):
+                emit("", raw.decode("utf-8", "replace").rstrip("\n"))
+            proc.wait()
+            emit("done" if proc.returncode == 0 else "error",
+                 "down" if proc.returncode == 0 else "teardown failed (exit %s)" % proc.returncode)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            BRINGUP_LOCK.release()
+
+    # ── is the convoy provisioned? (frontend sets the factory button state) ──
+    def _status(self):
+        def running(name):
+            r = subprocess.run(["docker", "ps", "--format", "{{.Names}}",
+                                "-f", "name=^%s$" % name], capture_output=True, text=True)
+            return name in r.stdout.split()
+        return self._send_json({"commander": running("convoy-commander"),
+                                "devops": running("convoy-devops")})
+
+    # ── a unit's REAL running containers, straight from `docker ps` ──────────
+    def _containers(self):
+        from urllib.parse import urlparse, parse_qs
+        unit = (parse_qs(urlparse(self.path).query).get("unit") or [""])[0]
+        if not re.match(r"^[A-Za-z0-9]{1,6}$", unit):
+            return self.send_error(400, "bad unit")
+        r = subprocess.run(["docker", "ps", "--format", "{{.Names}}"],
+                           capture_output=True, text=True)
+        out = []
+        for n in sorted(x for x in r.stdout.split() if x.startswith("convoy-")):
+            if unit_of(n) == unit:
+                out.append({"name": n, "role": role_of(n)})
+        return self._send_json({"unit": unit, "containers": out})
+
+    # ── the FACTORY button: run the real bring-up (teardown + game-mode
+    #    script0 → convoy-devops → orchestrate through register), streamed SSE ──
+    def _bringup(self):
+        if not BRINGUP_LOCK.acquire(blocking=False):
+            return self.send_error(409, "a bring-up is already running")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+
+        def emit(kind, line):
+            pre = ("event: %s\n" % kind) if kind else ""
+            self.wfile.write((pre + "data: " + line + "\n\n").encode("utf-8"))
+            self.wfile.flush()
+
+        env = dict(os.environ, CONVOY_GAME_MODE="1",
+                   CONVOY_SCENARIO=os.environ.get("CONVOY_SCENARIO", "both-safe"))
+        try:
+            emit("", "[factory] clearing any prior convoy (teardown)…")
+            td = subprocess.Popen(["bash", "DEVOPS/teardown.sh", "all"],
+                                  cwd=REPO_ROOT, env=env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            for raw in iter(td.stdout.readline, b""):
+                emit("", raw.decode("utf-8", "replace").rstrip("\n"))
+            td.wait()
+
+            emit("", "[factory] provisioning keys, contracts & missions at the DEVOPS node…")
+            up = subprocess.Popen(["bash", "SIMULATOR/poc1/demo/scripts/script0_devops.sh"],
+                                  cwd=REPO_ROOT, env=env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            for raw in iter(up.stdout.readline, b""):
+                emit("", raw.decode("utf-8", "replace").rstrip("\n"))
+            up.wait()
+            if up.returncode == 0:
+                emit("done", "provisioned")
+            else:
+                emit("error", "bring-up failed (exit %s)" % up.returncode)
+        except (BrokenPipeError, ConnectionResetError):
+            pass                                   # browser closed the EventSource
+        finally:
+            BRINGUP_LOCK.release()
+
+    # ── live container logs: `docker logs -f <node>` streamed as SSE ──────────
+    def _stream_logs(self):
+        from urllib.parse import urlparse, parse_qs
+        q = parse_qs(urlparse(self.path).query)
+        name = (q.get("name") or [""])[0]
+        tail = (q.get("tail") or ["40"])[0]
+        if not NODE_RE.match(name):
+            return self.send_error(400, "bad node name")
+        if not re.match(r"^\d{1,5}$", tail):
+            tail = "40"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        proc = subprocess.Popen(
+            ["docker", "logs", "-f", "--tail", tail, name],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+        try:
+            for raw in iter(proc.stdout.readline, b""):
+                line = raw.decode("utf-8", "replace").rstrip("\n")
+                self.wfile.write(("data: " + line + "\n\n").encode("utf-8"))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass                                   # browser closed the EventSource
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except Exception:  # noqa: BLE001
+                proc.kill()
 
     def _node_log(self):
         from urllib.parse import urlparse, parse_qs
@@ -176,6 +405,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         })
 
     def do_POST(self):
+        if self.path == "/api/exec":
+            try:
+                return self._exec_node()
+            except Exception as e:  # noqa: BLE001
+                return self.send_error(500, "exec failed: %s" % e)
         m = re.match(r"^/api/telemetry/([^/?#]+)$", self.path)
         if not m:
             self.send_error(404, "unknown endpoint")
@@ -206,6 +440,36 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    # ── game control: run ONE whitelisted node script via docker exec ─────────
+    def _exec_node(self):
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            req = json.loads(self.rfile.read(length) or b"{}")
+        except Exception as e:  # noqa: BLE001
+            return self.send_error(400, "invalid json: %s" % e)
+        node = str(req.get("node", ""))
+        action = str(req.get("action", ""))
+        args = req.get("args", []) or []
+        spec = ACTIONS.get(action)
+        if not spec:
+            return self.send_error(400, "unknown action")
+        node_re, script, maxargs = spec
+        if not NODE_RE.match(node) or not node_re.match(node):
+            return self.send_error(400, "node not allowed for this action")
+        if (not isinstance(args, list) or len(args) > maxargs
+                or any(not ARG_RE.match(str(a)) for a in args)):
+            return self.send_error(400, "bad args")
+        cmd = ["docker", "exec", node, "sh", script] + [str(a) for a in args]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+        except subprocess.TimeoutExpired:
+            return self._send_json({"ok": False, "code": -1, "out": "exec timed out"}, code=504)
+        return self._send_json({
+            "ok": r.returncode == 0, "code": r.returncode,
+            "out": (r.stdout or "") + (r.stderr or ""),
+            "cmd": "docker exec %s sh %s %s" % (node, script, " ".join(str(a) for a in args)),
+        })
+
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
@@ -220,6 +484,7 @@ if __name__ == "__main__":
     with Server((BIND, PORT), Handler) as httpd:
         print("SIMULATOR world  -> http://localhost:%d   (serving %s)" % (PORT, SIM_DIR))
         print("telemetry writes  -> %s%s<drone>%s<drone>_telemetry.json" % (TELEMETRY_DIR, os.sep, os.sep))
+        print("game bridge       -> POST /api/exec  ·  GET /api/stream?name=convoy-…")
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

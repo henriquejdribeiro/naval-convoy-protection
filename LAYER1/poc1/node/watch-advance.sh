@@ -1,4 +1,10 @@
 #!/bin/sh
+
+# ── game mode: the human drives this from the 3D world; hold here ──
+if [ "${CONVOY_GAME_MODE:-0}" = "1" ]; then
+  echo "[commander-watch] GAME MODE — held; the human drives this from the 3D world (no autonomous action)"
+  exit 0
+fi
 # ============================================================================
 # watch-advance.sh — COMMANDER node watcher. The commander's OWN boot process
 # (launched by compose as this container's entrypoint — NOT by any host script).

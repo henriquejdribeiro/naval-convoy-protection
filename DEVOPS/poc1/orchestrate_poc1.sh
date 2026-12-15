@@ -36,6 +36,16 @@ export TS_START="$(date +%s)"
 echo "════════════ [4/7] register missions (order ts_start=${TS_START}) ════════════"
 bash "$S/script4_register-missions.sh" --swarm both
 
+# ── GAME MODE: provisioned through register; the commander watchers are
+# held and the drones/provers will react to the REAL open the human fires
+# from the 3D world. Stop orchestrating here.
+if [ "${CONVOY_GAME_MODE:-0}" = "1" ]; then
+  echo
+  echo "════════════ GAME MODE — convoy provisioned + registered ════════════"
+  echo "[game] watchers held. Open the mission + advance from the 3D world."
+  exit 0
+fi
+
 phase open
 echo "════════════ [5/8] commander opens the missions autonomously (no host trigger) ════════════"
 # openMission moved OUT of script4 into the commander's OWN watch-open.sh (launched

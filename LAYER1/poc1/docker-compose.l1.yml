@@ -36,6 +36,7 @@ services:
       SPEED: "100"
       AUTO_DECISION: "${CONVOY_COMMANDER_DECISION:-yes}"
       AUTO_OPEN_DECISION: "${CONVOY_COMMANDER_OPEN:-yes}"
+      CONVOY_GAME_MODE: "${CONVOY_GAME_MODE:-0}"
     entrypoint: ["sh","-c","sh /node/watch-open.sh & sh /node/watch-advance.sh; echo '[commander] watcher exited — idling'; sleep infinity"]
     volumes:
       - ./LAYER1/poc1/node:/node:ro

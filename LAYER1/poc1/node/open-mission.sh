@@ -14,7 +14,8 @@
 set -eu
 
 : "${REGISTRY_ADDR:?need REGISTRY_ADDR}"
-: "${MISSION_ID:?need MISSION_ID}"
+MISSION_ID="${1:-${MISSION_ID:-}}"   # game passes it as an arg; watcher sets the env
+: "${MISSION_ID:?need MISSION_ID (arg or env)}"
 : "${L1_RPC:?need L1_RPC}"
 FEE="${FEE:-0.1ether}"
 [ -s /key/pk ] || { echo "[open-mission] commander key /key/pk missing" >&2; exit 1; }
