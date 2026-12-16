@@ -9,11 +9,16 @@
 # watch-advance.sh.
 #
 # COMPLETION RULE:
-#   • prove when ALL n_drones (get_mission field 6) have telemetry on L2
-#     (get_n_cells > 0). Covers both-safe / both-unsafe / mixed / midflight —
-#     in all of those every drone submits (partial or bad coverage still counts).
+#   • prove when ALL n_drones (get_mission field 6) have FINALIZED on L2
+#     (get_pubkey != 0). Telemetry now arrives as many append_scan ticks
+#     followed by ONE finalize_telemetry; only finalize writes the pubkey +
+#     signature, so get_pubkey is the true "done submitting" edge. (Gating on
+#     get_n_cells would fire on the first append_scan, before the signature
+#     exists, and the fetch would read pubkey/sig = 0 and fail.) Covers
+#     area-safe / bravo-detection / alpha-coverage — every drone finalizes,
+#     even with partial or bad coverage (the STARK, not this gate, judges it).
 #   • if the mission WINDOW deadline (ts_start + time_window) passes while still
-#     incomplete (pure vanish: a drone never submitted), DECLINE: no fetch, no
+#     incomplete (a drone never finalized — e.g. vanish), DECLINE: no fetch, no
 #     trigger → no proof → the swarm gets no L1 verdict → the convoy HOLDs.
 #     Honest, and needs no partial-swarm fetch.
 #
@@ -42,8 +47,10 @@ TRIGGER="/proofs/prove_trigger"
 
 log()   { echo "[prove-watch/${SWARM}] $*" >&2; }
 hex2i() { python3 -c 'import sys;print(int(sys.argv[1],16))' "$1" 2>/dev/null; }
-# first 0x token of get_n_cells(mid,did), or empty
-ncells() { starkli call "$CONV" get_n_cells "$MISSION_ID" "$1" --rpc "$RPC_URL" 2>/dev/null \
+# first 0x token of get_pubkey(mid,did), or empty. The pubkey is written ONLY
+# by finalize_telemetry, so nonzero == "this drone has finalized" (signature on
+# L2) — not merely "has appended a scan tick".
+finalized() { starkli call "$CONV" get_pubkey "$MISSION_ID" "$1" --rpc "$RPC_URL" 2>/dev/null \
              | grep -oE '0x[0-9a-fA-F]+' | head -n1; }
 nonzero() { v="${1#0x}"; [ -n "$v" ] && [ -n "$(printf '%s' "$v" | tr -d '0')" ]; }
 
@@ -83,24 +90,24 @@ while :; do
 done
 log "mission open — roster=${NDR} drones; window closes at ts=${DEADLINE} (ts_start+window)"
 
-# 3. poll until the WHOLE swarm has reported, or the window deadline passes.
+# 3. poll until the WHOLE swarm has FINALIZED, or the window deadline passes.
 while :; do
     have=0; d=1
     while [ "$d" -le "$NDR" ]; do
-        nc=$(ncells "$d")
-        if [ -n "$nc" ] && nonzero "$nc"; then have=$((have + 1)); fi
+        pk=$(finalized "$d")
+        if [ -n "$pk" ] && nonzero "$pk"; then have=$((have + 1)); fi
         d=$((d + 1))
     done
     if [ "$have" -ge "$NDR" ]; then
-        log "all ${NDR} drones reported ✓ — fetching swarm telemetry"
+        log "all ${NDR} drones finalized ✓ — fetching swarm telemetry"
         break
     fi
     now=$(date +%s)
     if [ "$now" -ge "$DEADLINE" ]; then
-        log "window closed with only ${have}/${NDR} drones reported — DECLINING to prove; swarm HOLDs (no verdict)"
+        log "window closed with only ${have}/${NDR} drones finalized — DECLINING to prove; swarm HOLDs (no verdict)"
         exit 0
     fi
-    log "waiting: ${have}/${NDR} reported (deadline in $((DEADLINE - now))s)"
+    log "waiting: ${have}/${NDR} finalized (deadline in $((DEADLINE - now))s)"
     sleep "$POLL"
 done
 
