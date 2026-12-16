@@ -154,29 +154,44 @@ func cover_blocks{range_check_ptr, bitwise_ptr: BitwiseBuiltin*}(
     }
     let dx = cells_x[idx] - SENSOR_HALF - x_start;
     let dy = cells_y[idx] - SENSOR_HALF - y_start;
+    local in_strip: felt;
     local col: felt;
     local row: felt;
     %{
-        ids.col = (memory[ids.cells_x + ids.idx] - ids.SENSOR_HALF - ids.x_start) // ids.ACCOUNTING_CELL
-        ids.row = (memory[ids.cells_y + ids.idx] - ids.SENSOR_HALF - ids.y_start) // ids.ACCOUNTING_CELL
+        _cell = ids.ACCOUNTING_CELL
+        _dx = memory[ids.cells_x + ids.idx] - ids.SENSOR_HALF - ids.x_start
+        _dy = memory[ids.cells_y + ids.idx] - ids.SENSOR_HALF - ids.y_start
+        _cmax = (ids.STRIP_COLS - 2) * _cell
+        _rmax = (ids.STRIP_ROWS - 2) * _cell
+        _ok = (_dx % _cell == 0) and (_dy % _cell == 0) and (0 <= _dx <= _cmax) and (0 <= _dy <= _rmax)
+        ids.in_strip = 1 if _ok else 0
+        ids.col = (_dx // _cell) if _ok else 0
+        ids.row = (_dy // _cell) if _ok else 0
     %}
-    assert col * ACCOUNTING_CELL = dx;
-    assert row * ACCOUNTING_CELL = dy;
-    assert_nn_le(col, STRIP_COLS - 2);   // 0 <= col <= STRIP_COLS-2  (2×2 footprint fits)
-    assert_nn_le(row, STRIP_ROWS - 2);   // 0 <= row <= STRIP_ROWS-2
-    let b00 = row * STRIP_COLS + col;
-    let b01 = b00 + 1;
-    let b10 = b00 + STRIP_COLS;
-    let b11 = b10 + 1;
-    let (q00) = pow2(b00);
-    let (m1) = bitwise_or(cover_map, q00);
-    let (q01) = pow2(b01);
-    let (m2) = bitwise_or(m1, q01);
-    let (q10) = pow2(b10);
-    let (m3) = bitwise_or(m2, q10);
-    let (q11) = pow2(b11);
-    let (m4) = bitwise_or(m3, q11);
-    return cover_blocks(cells_x, cells_y, x_start, y_start, n, idx + 1, m4);
+    // SKIP, not abort: an out-of-strip or off-grid scan is part of the SIGNED
+    // stream but contributes no coverage. The in-strip branch PROVES alignment +
+    // bounds before crediting bits, so coverage can never be faked; a skipped
+    // real cell can only lose coverage (FULL_MASK fails), never inflate SAFE.
+    if (in_strip != 0) {
+        assert col * ACCOUNTING_CELL = dx;
+        assert row * ACCOUNTING_CELL = dy;
+        assert_nn_le(col, STRIP_COLS - 2);   // 0 <= col <= STRIP_COLS-2  (2×2 footprint fits)
+        assert_nn_le(row, STRIP_ROWS - 2);   // 0 <= row <= STRIP_ROWS-2
+        let b00 = row * STRIP_COLS + col;
+        let b01 = b00 + 1;
+        let b10 = b00 + STRIP_COLS;
+        let b11 = b10 + 1;
+        let (q00) = pow2(b00);
+        let (m1) = bitwise_or(cover_map, q00);
+        let (q01) = pow2(b01);
+        let (m2) = bitwise_or(m1, q01);
+        let (q10) = pow2(b10);
+        let (m3) = bitwise_or(m2, q10);
+        let (q11) = pow2(b11);
+        let (m4) = bitwise_or(m3, q11);
+        return cover_blocks(cells_x, cells_y, x_start, y_start, n, idx + 1, m4);
+    }
+    return cover_blocks(cells_x, cells_y, x_start, y_start, n, idx + 1, cover_map);
 }
 
 // ─────────────────────────────────────────────────────────────────────────
