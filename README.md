@@ -75,8 +75,8 @@ bravo's only bravo's — clean, no cross-chain handlers.
 In-progress thesis project. The full pipeline runs end-to-end on a single
 workstation: both swarm proofs are verified on L1 and recorded via
 `registerSwarmProof`, the principal hash is certified, `isDualSafe(1,2)` reads true,
-and the commander's `advance` succeeds. The negative scenarios (`both-unsafe`,
-`mixed`, drop-out) correctly leave at least one flank uncertified and cause `advance`
+and the commander's `advance` succeeds. The negative scenarios (`bravo-detection`,
+`alpha-coverage`) correctly leave at least one flank uncertified and cause `advance`
 to revert.
 
 | Component | Status |
@@ -130,8 +130,8 @@ bash convoy.sh cli
 Arrow keys and Enter, nothing to type:
 
 1. **Pick a PoC** — PoC1 (corridor clearance) or PoC2 (force protection · RoE).
-2. **Pick a scenario** (PoC1) — `both-safe` certifies both flanks and advances; the
-   others (`both-unsafe`, `mixed`, drop-outs) demonstrate the L1 gate *holding*.
+2. **Pick a scenario** (PoC1) — `area-safe` certifies both flanks and advances; the
+   others (`bravo-detection`, `alpha-coverage`) demonstrate the L1 gate *holding*.
 3. **Pick a run mode** (PoC1) — *Run only*, or *Run + capture performance metrics*
    (records a `metrics-<timestamp>/` the 3D world replays — see below).
 

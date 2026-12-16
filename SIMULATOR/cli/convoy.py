@@ -10,7 +10,7 @@ selects, Ctrl+C quits — you never type anything.
     python3 SIMULATOR/cli/convoy.py
 
 Scripted (non-interactive, optional):
-    python3 SIMULATOR/cli/convoy.py --poc poc1 --scenario both-safe
+    python3 SIMULATOR/cli/convoy.py --poc poc1 --scenario area-safe
     python3 SIMULATOR/cli/convoy.py --poc poc2
     python3 SIMULATOR/cli/convoy.py --down all
 """
@@ -53,7 +53,7 @@ POCS = {
         "script0": REPO_ROOT / "SIMULATOR/poc1/demo/scripts/script0_devops.sh",
         "scenarios_dir": REPO_ROOT / "LAYER2/poc1/scenarios",
         "pick_scenario": True,
-        "default_scenario": "both-safe",
+        "default_scenario": "area-safe",
     },
     "poc2": {
         "title": "PoC2 — RoE force-protection kill chain (detector->leader->interceptor->BDA)",
@@ -178,8 +178,8 @@ def run_poc(poc, scenario, metrics_dir=None, log_path=None):
     print(f"\n> {cfg['title']}")
     if cfg["pick_scenario"]:
         print(f"  scenario: {scenario}")
-        if scenario != "both-safe":
-            print("  note: only 'both-safe' reaches dual-safe + advance; other "
+        if scenario != "area-safe":
+            print("  note: only 'area-safe' reaches dual-safe + advance; other "
                   "scenarios demonstrate the L1 gate HOLDING (expected no-advance).")
     return sh(["bash", rel(cfg["script0"])], extra_env=extra, log_path=log_path)
 
@@ -251,7 +251,7 @@ def main():
         description="Headless launcher for the naval-convoy PoCs (no visual "
                     "world). Run with no args for the arrow-key menu.")
     ap.add_argument("--poc", choices=list(POCS))
-    ap.add_argument("--scenario", help="PoC1 scenario (default both-safe); ignored for PoC2")
+    ap.add_argument("--scenario", help="PoC1 scenario (default area-safe); ignored for PoC2")
     ap.add_argument("--down", choices=["all", "poc1", "poc2"], help="Teardown and exit")
     ap.add_argument("--no-teardown-first", action="store_true",
                     help="With --poc: skip the pre-run teardown")

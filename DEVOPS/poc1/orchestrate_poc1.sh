@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "${HOST_REPO_ROOT:?orchestrate_poc1.sh must run inside convoy-devops (HOST_REPO_ROOT unset)}"
 S="DEVOPS/poc1/scripts"
-SCENARIO="${CONVOY_SCENARIO:-both-safe}"
+SCENARIO="${CONVOY_SCENARIO:-area-safe}"
 
 # ── performance capture — all no-ops unless the CLI set CONVOY_METRICS_DIR ────
 METRICS_DIR="${CONVOY_METRICS_DIR:-}"

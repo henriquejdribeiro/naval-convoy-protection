@@ -285,7 +285,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.wfile.flush()
 
         env = dict(os.environ, CONVOY_GAME_MODE="1",
-                   CONVOY_SCENARIO=os.environ.get("CONVOY_SCENARIO", "both-safe"))
+                   CONVOY_SCENARIO=os.environ.get("CONVOY_SCENARIO", "area-safe"))
         try:
             emit("", "[factory] clearing any prior convoy (teardown)…")
             td = subprocess.Popen(["bash", "DEVOPS/teardown.sh", "all"],

@@ -233,7 +233,7 @@ services:
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
       - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
       - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
-      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/alpha_1.json:/mission/cells.json:ro
+      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-area-safe}/alpha_1.json:/mission/cells.json:ro
   machine-alpha-2:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-2
@@ -246,7 +246,7 @@ services:
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
       - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
       - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
-      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/alpha_2.json:/mission/cells.json:ro
+      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-area-safe}/alpha_2.json:/mission/cells.json:ro
   machine-alpha-3:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-3
@@ -259,7 +259,7 @@ services:
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
       - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
       - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
-      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/alpha_3.json:/mission/cells.json:ro
+      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-area-safe}/alpha_3.json:/mission/cells.json:ro
   machine-alpha-4:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-4
@@ -272,7 +272,7 @@ services:
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
       - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
       - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
-      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/alpha_4.json:/mission/cells.json:ro
+      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-area-safe}/alpha_4.json:/mission/cells.json:ro
   machine-alpha-5:
     <<: *drone-machine-alpha-template
     container_name: convoy-machine-alpha-5
@@ -285,7 +285,7 @@ services:
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
       - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
       - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
-      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/alpha_5.json:/mission/cells.json:ro
+      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-area-safe}/alpha_5.json:/mission/cells.json:ro
   machine-bravo-1:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-1
@@ -298,7 +298,7 @@ services:
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
       - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
       - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
-      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/bravo_1.json:/mission/cells.json:ro
+      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-area-safe}/bravo_1.json:/mission/cells.json:ro
   machine-bravo-2:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-2
@@ -311,7 +311,7 @@ services:
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
       - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
       - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
-      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/bravo_2.json:/mission/cells.json:ro
+      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-area-safe}/bravo_2.json:/mission/cells.json:ro
   machine-bravo-3:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-3
@@ -324,7 +324,7 @@ services:
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
       - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
       - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
-      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/bravo_3.json:/mission/cells.json:ro
+      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-area-safe}/bravo_3.json:/mission/cells.json:ro
   machine-bravo-4:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-4
@@ -337,7 +337,7 @@ services:
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
       - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
       - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
-      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/bravo_4.json:/mission/cells.json:ro
+      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-area-safe}/bravo_4.json:/mission/cells.json:ro
   machine-bravo-5:
     <<: *drone-machine-bravo-template
     container_name: convoy-machine-bravo-5
@@ -350,7 +350,7 @@ services:
       - ./LAYER2/poc1/node/generate_telemetry.sh:/app/generate_telemetry.sh:ro
       - ./LAYER2/poc1/node/watch-submit.sh:/app/watch-submit.sh:ro
       - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
-      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-both-safe}/bravo_5.json:/mission/cells.json:ro
+      - ./LAYER2/poc1/scenarios/${CONVOY_SCENARIO:-area-safe}/bravo_5.json:/mission/cells.json:ro
 
   prover-api-bravo:
     image: convoy-prover-api:latest        # built once via prover-api-alpha

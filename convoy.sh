@@ -5,7 +5,7 @@
 # Exactly two subcommands; anything else prints the help page.
 #
 #   bash convoy.sh cli                                # CLI menu (missions)
-#   bash convoy.sh cli --poc poc1 --scenario both-safe # scripted mission
+#   bash convoy.sh cli --poc poc1 --scenario area-safe # scripted mission
 #   bash convoy.sh cli --down all                     # teardown
 #   bash convoy.sh world [port]                       # 3D world in the browser
 #
@@ -22,7 +22,7 @@ convoy — naval convoy protection launcher
 Usage:
   bash convoy.sh cli [args]      Headless mission launcher (arrow-key menu).
                                    args (optional, scripted runs):
-                                     --poc poc1 --scenario both-safe
+                                     --poc poc1 --scenario area-safe
                                      --down all        (teardown)
   bash convoy.sh world [port]    Serve the 3D world (default port 8000),
                                    then open http://localhost:<port> .

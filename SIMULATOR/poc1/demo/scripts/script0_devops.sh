@@ -31,7 +31,7 @@ case "${REPO_ROOT}" in
   *)        HOST_REPO_ROOT="${REPO_ROOT}" ;;
 esac
 printf 'HOST_REPO_ROOT=%s\n' "${HOST_REPO_ROOT}" > DEVOPS/poc1/.env
-printf 'CONVOY_SCENARIO=%s\n' "${CONVOY_SCENARIO:-both-safe}" >> DEVOPS/poc1/.env
+printf 'CONVOY_SCENARIO=%s\n' "${CONVOY_SCENARIO:-area-safe}" >> DEVOPS/poc1/.env
 printf 'CONVOY_METRICS_DIR=%s\n' "${CONVOY_METRICS_DIR:-}" >> DEVOPS/poc1/.env
 printf 'CONVOY_GAME_MODE=%s\n' "${CONVOY_GAME_MODE:-0}" >> DEVOPS/poc1/.env
 
