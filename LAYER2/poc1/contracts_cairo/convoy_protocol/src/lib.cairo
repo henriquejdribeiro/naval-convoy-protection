@@ -121,7 +121,18 @@ pub trait IConvoyProtocol<TContractState> {
     ///   - drone_id out of range or already submitted
     ///   - caller is not the registered drone account
     ///   - array lengths disagree or n_cells == 0
-    fn submit_telemetry(
+    /// Append ONE scan-tick of cells for (mission, drone). The drone calls this
+    /// repeatedly as it sweeps — cells ACCUMULATE on-chain across ticks. Each
+    /// tick is identity-checked (caller must be the registered drone account),
+    /// so every tick is attributable without an explicit signature. No verdict,
+    /// no Route-B signature, no track here — those are carried once by
+    /// finalize_telemetry. Reverts if:
+    ///   - mission_id not deployed
+    ///   - drone_id out of range
+    ///   - caller is not the registered drone account
+    ///   - the drone has already finalized (verdict no longer PENDING)
+    ///   - the batch arrays disagree in length or the batch is empty
+    fn append_scan(
         ref self: TContractState,
         mission_id:       felt252,
         drone_id:         u8,
@@ -129,15 +140,32 @@ pub trait IConvoyProtocol<TContractState> {
         cells_y:          Array<u32>,
         cells_p_contact:  Array<u16>,
         cells_ts:         Array<u64>,
-        // ── Route-B identity binding (drone-computed off-device) ──────────
+    );
+
+    /// Close the drone's telemetry — once only. Reads back ALL cells the drone
+    /// appended, runs the four SAFE_AREA predicates over the accumulated set,
+    /// records the verdict, stores the ONE Route-B signature over the full set
+    /// (for the prover), stores the flight track, and on SAFE bumps safe_count /
+    /// fires the MissionSafe signal. Reverts if:
+    ///   - mission_id not deployed
+    ///   - drone_id out of range
+    ///   - caller is not the registered drone account
+    ///   - already finalized (verdict no longer PENDING)
+    ///   - no cells were appended
+    ///   - the track arrays disagree in length
+    fn finalize_telemetry(
+        ref self: TContractState,
+        mission_id:       felt252,
+        drone_id:         u8,
+        // ── Route-B identity binding (drone-computed, over the FULL set) ──────
         cells_nonce:      felt252,   // hiding nonce the drone picked
-        commitment_h:     felt252,   // H = Pedersen(cells, nonce), drone-computed
+        commitment_h:     felt252,   // H = Pedersen(all cells, nonce), drone-computed
         drone_pubkey:     felt252,   // drone's STARK-curve public key
         sig_r:            felt252,   // signature (r) over H
         sig_s:            felt252,   // signature (s) over H
         // ── Full flight track (home→sweep→home): the honest on-chain record.
         //    Stored, NOT evaluated and NOT proven — the verdict + STARK cover only
-        //    the in-zone cells above. Out-of-zone transit points live only here.
+        //    the in-zone cells. Out-of-zone transit points live only here.
         track_x:          Array<u32>,  // E7 |lon|·1e7 along the whole flight
         track_y:          Array<u32>,  // E7  lat·1e7  along the whole flight
         track_ts:         Array<u64>,  // unix seconds along the whole flight
@@ -300,10 +328,7 @@ mod ConvoyProtocol {
         track_ts_map:  Map<felt252, u64>,               // track cell_key → ts
 
         // Per-mission aggregates
-        safe_count: Map<felt252, u8>,                   // mission_id → # of SAFE drones so far. THE counter relay-l2-messages reads.
-        l1_emitted: Map<felt252, bool>,                 // mission_id → has the all-SAFE L1 message been sent?
-        // ↑ idempotency latch: guarantees the L2→L1 MissionSafe message fires
-        //   EXACTLY ONCE, even if the 5th submission is somehow re-run.
+        safe_count: Map<felt252, u8>,                   // mission_id → # of SAFE drones so far (L2-side tally; deploy smoke-tests it). NOT read on L1.
 
         // ── Configuration — written once in constructor, immutable after ────
         // Note: felt252, NOT ContractAddress. These are L1 (Ethereum) addresses;
@@ -329,9 +354,10 @@ mod ConvoyProtocol {
     #[derive(Drop, starknet::Event)]
     enum Event {
         MissionDeployed:    MissionDeployed,        // fired when a mission is opened
-        TelemetrySubmitted: TelemetrySubmitted,     // fired on EVERY drone submission (safe or unsafe)
-        MissionSafe:        MissionSafeEvent,       // fired when the last drone lands SAFE (L1 msg just sent)
-        MissionUnsafe:      MissionUnsafeEvent,     // fired when a drone submits UNSAFE
+        ScanAppended:       ScanAppended,           // fired on EACH scan tick (append_scan)
+        TelemetrySubmitted: TelemetrySubmitted,     // fired once per drone at finalize (safe or unsafe)
+        MissionSafe:        MissionSafeEvent,       // fired when the last drone finalizes SAFE (L2 signal only, not an L1 msg)
+        MissionUnsafe:      MissionUnsafeEvent,     // fired when a drone finalizes UNSAFE
 
         // ^ variant name = MissionSafe (clean on-chain name); struct is
         //   MissionSafeEvent only to avoid a type-name clash — logs say "MissionSafe".
@@ -349,7 +375,17 @@ mod ConvoyProtocol {
         n_drones: u8,
     }
 
-    // Emitted by submit_telemetry on EVERY submission — the per-drone outcome.
+    // Emitted by append_scan on EACH tick — lets the game/observers watch the
+    // telemetry accumulate cell-by-cell. Two keys → filter by mission AND drone.
+    #[derive(Drop, starknet::Event)]
+    struct ScanAppended {
+        #[key] mission_id: felt252,
+        #[key] drone_id:   u8,
+        added: u32,                     // cells added by this tick
+        total: u32,                     // running total for this drone
+    }
+
+    // Emitted by finalize_telemetry — the per-drone outcome (once per drone).
     // Two keys → consumers can filter by mission AND by individual drone.
     #[derive(Drop, starknet::Event)]
     struct TelemetrySubmitted {
@@ -360,8 +396,9 @@ mod ConvoyProtocol {
         n_cells:     u32,               // how many cells the drone reported
     }
 
-    // Emitted by submit_telemetry when safe_count reaches n_drones — the whole
-    // swarm cleared. This is the L2 half of the L2→L1 MissionSafe signal.
+    // Emitted by finalize_telemetry when safe_count reaches n_drones — the whole
+    // swarm cleared on L2. A soft L2-side readiness signal for off-chain watchers;
+    // it is NOT consumed on L1 (L1 trusts only the STARK proof via the Registry).
     #[derive(Drop, starknet::Event)]
     struct MissionSafeEvent {
         #[key] mission_id: felt252,
@@ -495,7 +532,11 @@ mod ConvoyProtocol {
         // THE core function. A drone submits its raw sweep; the contract checks
         // it, records SAFE/UNSAFE, and — on the final SAFE drone — messages L1.
         // Structure: 5 guard checks → derive+evaluate → record → aggregate.
-        fn submit_telemetry(
+        // ── append_scan: one telemetry TICK. Cells accumulate on-chain across
+        //    many calls; the per-tick identity check (guard 3) is what makes each
+        //    tick attributable to the drone — no explicit signature per tick. No
+        //    verdict / signature / track here; finalize_telemetry closes it out.
+        fn append_scan(
             ref self: ContractState,
             mission_id:       felt252,
             drone_id:         u8,
@@ -503,58 +544,94 @@ mod ConvoyProtocol {
             cells_y:          Array<u32>,
             cells_p_contact:  Array<u16>,
             cells_ts:         Array<u64>,
+        ) {
+            // GUARDS: deployed · drone in range · caller is the registered drone ·
+            // not yet finalized.
+            assert(self.mission_exists.read(mission_id), 'mission not deployed');
+            let spec = self.missions.read(mission_id);
+            assert(drone_id >= 1_u8,          'drone_id < 1');
+            assert(drone_id <= spec.n_drones, 'drone_id > n_drones');
+            let dkey = encode_drone_key(mission_id, drone_id);
+            assert(get_caller_address() == self.drone_addr.read(dkey), 'wrong drone caller');
+            assert(self.verdicts.read(dkey) == VERDICT_PENDING, 'already finalized');
+
+            // This batch must be equal-length and non-empty.
+            let add = cells_x.len();
+            assert(add > 0_u32,                      'n_cells must be > 0');
+            assert(cells_y.len() == add,             'cells_y length mismatch');
+            assert(cells_p_contact.len() == add,     'p_contact length mismatch');
+            assert(cells_ts.len() == add,            'cells_ts length mismatch');
+
+            // APPEND at the running offset, then bump the accumulated count.
+            let base = self.n_cells_map.read(dkey);
+            let mut j: u32 = 0;
+            loop {
+                if j >= add { break; }
+                let ckey = encode_cell_key(mission_id, drone_id, base + j);
+                self.cell_x.write(ckey, *cells_x.at(j));
+                self.cell_y.write(ckey, *cells_y.at(j));
+                self.cell_p.write(ckey, *cells_p_contact.at(j));
+                self.cell_ts.write(ckey, *cells_ts.at(j));
+                j += 1_u32;
+            };
+            let total = base + add;
+            self.n_cells_map.write(dkey, total);
+
+            self.emit(ScanAppended { mission_id, drone_id, added: add, total: total });
+        }
+
+        // ── finalize_telemetry: close the drone out (once). Read back the whole
+        //    accumulated set, judge it, store the ONE signature over it (for the
+        //    prover), store the track, and aggregate. The verdict/signature/L1
+        //    logic below is the same as the old one-shot submit — it just reads
+        //    the cells from storage instead of from the call args.
+        fn finalize_telemetry(
+            ref self: ContractState,
+            mission_id:       felt252,
+            drone_id:         u8,
             cells_nonce:      felt252,
             commitment_h:     felt252,
             drone_pubkey:     felt252,
             sig_r:            felt252,
             sig_s:            felt252,
-            track_x:          Array<u32>,   // full flight track — stored, not proven
+            track_x:          Array<u32>,
             track_y:          Array<u32>,
             track_ts:         Array<u64>,
         ) {
-
-            // ── GUARDS (steps 1–5): reject bad input before doing real work ──
-
-            // 1. Mission must be deployed (mission_exists distinguishes "unset"
-            //    from a zeroed spec). Then load the spec for this mission's geometry.
+            // GUARDS: deployed · drone in range · caller is the registered drone ·
+            // not yet finalized · at least one scan appended.
             assert(self.mission_exists.read(mission_id), 'mission not deployed');
             let spec = self.missions.read(mission_id);
-
-            // 2. drone_id ∈ [1, n_drones]
             assert(drone_id >= 1_u8,          'drone_id < 1');
             assert(drone_id <= spec.n_drones, 'drone_id > n_drones');
-
-            // 3. THE identity check: caller must BE the account registered for this
-            //    (mission, drone). get_caller_address() is protocol-supplied and
-            //    unforgeable, so only the drone holding the matching key can submit
-            //    as itself. This is what makes telemetry attributable per-drone.
             let dkey = encode_drone_key(mission_id, drone_id);
-            let expected_caller = self.drone_addr.read(dkey);
-            assert(get_caller_address() == expected_caller, 'wrong drone caller');
+            assert(get_caller_address() == self.drone_addr.read(dkey), 'wrong drone caller');
+            assert(self.verdicts.read(dkey) == VERDICT_PENDING, 'already finalized');
 
-            // 4. One shot: verdict must still be PENDING (default 0). Prevents a
-            //    drone re-submitting to overwrite or double-count its verdict.
-            let prior = self.verdicts.read(dkey);
-            assert(prior == VERDICT_PENDING, 'already submitted');
+            let n_cells = self.n_cells_map.read(dkey);
+            assert(n_cells > 0_u32, 'no cells to finalize');
 
-            // 5. The four arrays must be equal-length and non-empty (they're read
-            //    in lockstep by index in evaluate_predicates).
-            let n_cells = cells_x.len();
-            assert(n_cells > 0_u32,                       'n_cells must be > 0');
-            assert(cells_y.len() == n_cells,              'cells_y length mismatch');
-            assert(cells_p_contact.len() == n_cells,      'p_contact length mismatch');
-            assert(cells_ts.len() == n_cells,             'cells_ts length mismatch');
+            // READ BACK the accumulated cells from storage into arrays, so the
+            // predicates (which take @snapshots) see the whole swept set.
+            let mut cells_x: Array<u32> = ArrayTrait::new();
+            let mut cells_y: Array<u32> = ArrayTrait::new();
+            let mut cells_p_contact: Array<u16> = ArrayTrait::new();
+            let mut cells_ts: Array<u64> = ArrayTrait::new();
+            let mut ci: u32 = 0;
+            loop {
+                if ci >= n_cells { break; }
+                let ckey = encode_cell_key(mission_id, drone_id, ci);
+                cells_x.append(self.cell_x.read(ckey));
+                cells_y.append(self.cell_y.read(ckey));
+                cells_p_contact.append(self.cell_p.read(ckey));
+                cells_ts.append(self.cell_ts.read(ckey));
+                ci += 1_u32;
+            };
 
-            // ── VERDICT (steps 6–8) ─────────────────────────────────────────
-
-            // 6. Compute THIS drone's assigned strip from the stored geometry.
+            // VERDICT: the four SAFE_AREA predicates over the accumulated set.
             let strip = derive_strip(spec, drone_id);
-
-            // 7. Evaluate the four SAFE_AREA predicates against the cells.
-            //    First failing predicate wins — verdict becomes UNSAFE
-            //    and fail_reason records which check rejected.
-            // sensor footprint half-edge is a sensor-class constant, not mission
-            // data: Alpha (swarm 1) = 0.05°, Bravo (swarm 2) = 0.1° (E7).
+            // sensor footprint half-edge is a sensor-class constant: Alpha
+            // (swarm 1) = 0.05°, Bravo (swarm 2) = 0.1° (E7).
             let sensor_half: u32 = if spec.swarm_id == 1 { 500000_u32 } else { 1000000_u32 };
             let fail = evaluate_predicates(
                 strip,
@@ -570,40 +647,22 @@ mod ConvoyProtocol {
                 @cells_p_contact,
                 @cells_ts,
             );
-
-            // 8. Map fail-code → verdict, persist verdict + reason + cell count,
-            //    and broadcast the per-drone outcome.
             let new_verdict = if fail == FAIL_NONE { VERDICT_SAFE }
                               else                 { VERDICT_UNSAFE };
             self.verdicts.write(dkey, new_verdict);
             self.fail_reasons.write(dkey, fail);
-            self.n_cells_map.write(dkey, n_cells);
 
-            // ── Route-B: persist the signed telemetry so the prover can fetch
-            //    it from L2 and the STARK can re-derive H + verify the drone's
-            //    signature in-proof. (evaluate_predicates took @snapshots, so
-            //    the cell arrays are still owned here and safe to index.)
+            // ── Route-B: store the ONE signature over the full accumulated set,
+            //    so the prover can fetch it and the STARK re-derives H + verifies
+            //    (sig_r,sig_s) under drone_pubkey in-proof.
             self.commitment.write(dkey, commitment_h);
             self.cells_nonce.write(dkey, cells_nonce);
             self.drone_pubkey.write(dkey, drone_pubkey);
             self.sig_r.write(dkey, sig_r);
             self.sig_s.write(dkey, sig_s);
 
-            let mut ci: u32 = 0;
-            loop {
-                if ci >= n_cells { break; }
-                let ckey = encode_cell_key(mission_id, drone_id, ci);
-                self.cell_x.write(ckey, *cells_x.at(ci));
-                self.cell_y.write(ckey, *cells_y.at(ci));
-                self.cell_p.write(ckey, *cells_p_contact.at(ci));
-                self.cell_ts.write(ckey, *cells_ts.at(ci));
-                ci += 1_u32;
-            };
-
-            // ── Store the full flight track (home→sweep→home) as the honest
-            //    on-chain record. Length-checked but NOT evaluated: the verdict and
-            //    the STARK proof cover ONLY the in-zone cells. Transit points
-            //    (outside the strip) live here and nowhere else.
+            // ── Store the full flight track (home→sweep→home): honest on-chain
+            //    record, length-checked but NOT evaluated or proven.
             let n_track = track_x.len();
             assert(track_y.len() == n_track,  'track_y length mismatch');
             assert(track_ts.len() == n_track, 'track_ts length mismatch');
@@ -625,22 +684,27 @@ mod ConvoyProtocol {
                 n_cells:     n_cells,
             });
 
-            // ── AGGREGATE + L1 MESSAGE (step 9) ─────────────────────────────
+            // ── AGGREGATE + L2 COMPLETION SIGNAL (step 9) ───────────────────
+            //
+            // IMPORTANT: none of this crosses to L1. L1 trusts ONLY the STARK
+            // proof — the prover proves the swarm's telemetry, the relay submits
+            // it, and Registry.registerSwarmProof sets isMissionSafe on L1. The
+            // safe_count tally and the MissionSafe event below are purely L2-side
+            // signals (off-chain readiness cues / the deploy smoke test); nothing
+            // on L1 reads them. (Historical note: an earlier trusted design sent
+            // an L2→L1 "all SAFE" message here via send_message_to_l1_syscall —
+            // that path was removed when the trustless STARK gate was restored.)
 
             if new_verdict == VERDICT_SAFE {
-                // Bump the SAFE tally for this mission (the counter relay reads).
+                // Bump the SAFE tally for this mission (L2-side; smoke-tested by deploy).
                 let new_count = self.safe_count.read(mission_id) + 1_u8;
                 self.safe_count.write(mission_id, new_count);
 
-                // If THIS was the last drone to clear (and we haven't already
-                // fired), send the L2→L1 "all SAFE" message — exactly once.
-                // NOTE: only this branch runs send_message_to_l1_syscall, which
-                // needs L1 gas — that's why only the 5th drone's tx hit the
-                // "Insufficient max L1Gas" issue. l1_emitted is the once-only latch.
-                if new_count == spec.n_drones && !self.l1_emitted.read(mission_id) {
-                    // All drones SAFE — emit the L1 message exactly once.
-                    self.l1_emitted.write(mission_id, true);
-
+                // When the last drone clears, emit the swarm-complete EVENT.
+                // L2 event only — does NOT reach L1. No once-latch needed: the
+                // 'already finalized' guard makes safe_count monotonic, so it
+                // hits n_drones exactly once.
+                if new_count == spec.n_drones {
                     self.emit(MissionSafeEvent {
                         mission_id,
                         n_drones: spec.n_drones,
