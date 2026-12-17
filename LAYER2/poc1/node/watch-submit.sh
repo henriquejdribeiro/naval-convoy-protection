@@ -39,6 +39,12 @@ case "$SWARM" in
     *) echo "[drone-watch] swarm must be alpha|bravo (got '$SWARM')" >&2; exec sleep infinity ;;
 esac
 
+# GAME MODE: held — the human flies me from the 3D world (S=scan+append, T=finalize).
+if [ "${CONVOY_GAME_MODE:-0}" = "1" ]; then
+    echo "[drone-watch/${SWARM}/${DRONE_ID}] GAME MODE — held; human drives scan+finalize from the 3D world" >&2
+    exec sleep infinity
+fi
+
 UP=$(printf '%s' "$SWARM" | tr 'a-z' 'A-Z')
 RPC_URL="${RPC_URL:-http://convoy-madara-${SWARM}:9944/rpc/v0.8.1}"
 MANIFEST="${MANIFEST:-/l2meta/convoy_l2_${SWARM}.env}"

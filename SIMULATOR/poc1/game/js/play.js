@@ -166,32 +166,60 @@
     });
   }
 
-  function scanAt() {                                                   // S → scan the cell under the selected drone
+  var scanBusy = {};                                                   // one in-flight append per drone (nonce safety)
+  function scanAt() {                                                   // S → scan here + a REAL append_scan tick on L2
     if (!cov.active) return;
-    var id = W.selectedId && W.selectedId(); if (!id || !cov.grid[id]) return;
+    var id = W.selectedId && W.selectedId(); if (!id || !cov.grid[id]) return;  // drones only
+    if (scanBusy[id]) return;
     var p = W.posOf(id); if (!p) return;
     var g = cov.grid[id];
+    var hit = null;                                                     // grid cell under the drone, if any (for the coverage visual)
     for (var i = 0; i < g.cells.length; i++) {
       var c = g.cells[i];
-      if (!c.scanned && Math.abs(p.lon - c.lon) <= c.hLon && Math.abs(p.lat - c.lat) <= c.hLat) {
-        c.scanned = true; cov.scanned++;
-        W.coverCell('scan:' + id + ':' + c.ci, c.lon, c.lat, c.hLon * 0.92, c.hLat * 0.92, g.color, 0.44, 0.57);
-        updateHUD();
-        return;
-      }
+      if (Math.abs(p.lon - c.lon) <= c.hLon && Math.abs(p.lat - c.lat) <= c.hLat) { hit = c; break; }
     }
+    if (hit && !hit.scanned) {                                          // first time over this cell → light it + count coverage
+      hit.scanned = true; cov.scanned++;
+      W.coverCell('scan:' + id + ':' + hit.ci, hit.lon, hit.lat, hit.hLon * 0.92, hit.hLat * 0.92, g.color, 0.44, 0.57);
+      updateHUD();
+    }
+    var lonE7 = Math.round(Math.abs(p.lon) * 1e7), latE7 = Math.round(p.lat * 1e7);
+    var sw = id.charAt(0) === 'a' ? 'alpha' : 'bravo', nn = id.slice(1);
+    var node = 'convoy-machine-' + sw + '-' + nn;
+    scanBusy[id] = true;                                               // block re-entry until this append confirms (nonce)
+    fetch('/api/scan?drone=' + id + '&lon_e7=' + lonE7 + '&lat_e7=' + latE7)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var pc = d ? d.p_contact : 0;
+        if (W.scan) W.scan(id, { p_contact: pc });                     // local honest telemetry = this scan
+        if (hit) {                                                     // over a cell → tag it + repaint red on a detection
+          hit.p_contact = pc;
+          if (d && pc >= d.p_min) {
+            hit.detected = true;
+            W.coverCell('scan:' + id + ':' + hit.ci, hit.lon, hit.lat, hit.hLon * 0.92, hit.hLat * 0.92, 0xff3b3b, 0.55, 0.60);
+          }
+        }
+        return execNode(node, 'scan', [sw, nn, String(lonE7), String(latE7), String(pc)]);  // ONE real append_scan on L2
+      })
+      .then(function (rr) { if (rr && rr.out) console.log('[S/' + id + '] ' + rr.out); })
+      .catch(function () {})
+      .then(function () { scanBusy[id] = false; });                    // release (finally)
   }
 
-  function submitTelemetry() {                                        // T → selected drone reports its telemetry to its swarm LEADER (L2)
+  function submitTelemetry() {                                        // T → selected drone FINALIZES its telemetry on L2 (signs its scans)
     if (!cov.started) return;
     var id = W.selectedId && W.selectedId(); if (!id || !cov.grid[id]) return;  // drones only
     if (cov.submitted[id]) return;
     cov.submitted[id] = true;
     var leader = id.charAt(0) === 'a' ? 'a1' : 'b1', color = cov.grid[id].color;
-    if (id !== leader) {                                               // followers beam up to the sequencer
+    if (id !== leader) {                                               // visual: follower beams up to the sequencer
       var p = W.posOf(id), l = W.posOf(leader);
       if (p && l && W.drawTrack) W.drawTrack('submit', [{ lon: p.lon, lat: p.lat }, { lon: l.lon, lat: l.lat }], color);
     }
+    var sw = id.charAt(0) === 'a' ? 'alpha' : 'bravo', nn = id.slice(1);
+    execNode('convoy-machine-' + sw + '-' + nn, 'finalize', [sw, nn])   // REAL: sign + finalize_telemetry on L2
+      .then(function (rr) { if (rr && rr.out) console.log('[T/' + id + '] ' + rr.out); })
+      .catch(function () {});
     updateHUD();
   }
 

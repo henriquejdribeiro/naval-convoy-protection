@@ -33,6 +33,7 @@ import sys
 import datetime
 import subprocess
 import threading
+import random
 
 WEBAPP_DIR = os.path.dirname(os.path.abspath(__file__))      # SIMULATOR/world
 SIM_DIR = os.path.dirname(WEBAPP_DIR)                         # SIMULATOR
@@ -92,6 +93,12 @@ def role_of(n):
 TELEMETRY_DIR = os.path.join(SIM_DIR, "poc1", "game", "telemetry")
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
 BIND = os.environ.get("CONVOY_BIND", "127.0.0.1")   # world container sets 0.0.0.0; host default stays loopback
+
+# ── sensor-contact simulation (the world is the authority on what's out there) ──
+P_MIN = 7000                      # contact >= P_MIN == a detection (matches the circuit's spec.p_min)
+THREAT_BOXES = {                  # per-scenario threat rects in POSITIVE E7 (|lon|, lat); default = none = area-safe
+    # "bravo-detection": [(138000000, 142000000, 374000000, 376000000)],   # example: a contact in the bravo lane
+}
 DRONE_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
 import glob
@@ -109,6 +116,8 @@ ACTIONS = {
     "register":     (re.compile(r"^convoy-commander$"),          "/node/register.sh",          1),
     "advance":      (re.compile(r"^convoy-commander$"),          "/node/advance.sh",           0),
     "submit":       (re.compile(r"^convoy-machine-(alpha|bravo)-[1-5]$"), "/node/submit_telemetry.sh", 4),
+    "scan":         (re.compile(r"^convoy-machine-(alpha|bravo)-[1-5]$"), "/app/append_scan_one.sh",   5),
+    "finalize":     (re.compile(r"^convoy-machine-(alpha|bravo)-[1-5]$"), "/app/finalize_telemetry.sh", 2),
     "prove":        (re.compile(r"^convoy-prover-api-(alpha|bravo)$"),    "/app/watch-prove.sh",       1),
 }
 
@@ -217,6 +226,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._teardown()
             except Exception as e:  # noqa: BLE001
                 return self.send_error(500, "teardown failed: %s" % e)
+        if p == "/api/scan":
+            try:
+                return self._scan()
+            except Exception as e:  # noqa: BLE001
+                return self.send_error(500, "scan failed: %s" % e)
         return super().do_GET()
 
     # ── tear the convoy down (DEVOPS/teardown.sh all), streamed SSE ──────────
@@ -403,6 +417,28 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             "t": rel, "dur": rel[-1], "containers": series, "phases": phases,
             "prove": _prove_times(os.path.dirname(path)),
         })
+
+    # ── simulate the sensor contact at a scanned cell (world = authority) ────
+    def _scan(self):
+        from urllib.parse import urlparse, parse_qs
+        q = parse_qs(urlparse(self.path).query)
+        drone = (q.get("drone") or [""])[0]
+        try:
+            x = int((q.get("lon_e7") or ["0"])[0])   # positive-magnitude |lon| E7
+            y = int((q.get("lat_e7") or ["0"])[0])
+        except ValueError:
+            return self.send_error(400, "lon_e7/lat_e7 must be integers")
+        scenario = os.environ.get("CONVOY_SCENARIO", "area-safe")
+        threat = False
+        for (x0, x1, y0, y1) in THREAT_BOXES.get(scenario, []):
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                threat = True; break
+        if threat:
+            p_contact = random.randint(P_MIN, 9500)        # a real contact -> detection
+        else:
+            p_contact = random.randint(500, P_MIN - 500)   # benign ocean clutter (< p_min)
+        return self._send_json({"drone": drone, "lon_e7": x, "lat_e7": y,
+                                "p_contact": p_contact, "p_min": P_MIN, "threat": threat})
 
     def do_POST(self):
         if self.path == "/api/exec":
