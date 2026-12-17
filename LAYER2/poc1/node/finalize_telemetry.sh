@@ -22,6 +22,18 @@ KEYSTORE=/key/keystore.json; KEYSTORE_PWD=convoy
 ACC=/tmp/game_cells.json
 CONV_ADDR=$(grep "^CONVOY_PROTOCOL_ADDR_${UP}=" "$MANIFEST" 2>/dev/null | cut -d= -f2 | tr -d '[:space:]')
 [ -n "$CONV_ADDR" ] || { echo "[finalize/${SWARM}/${DRONE_ID}] convoy addr not in manifest" >&2; exit 1; }
+
+# wait for the background drainer to submit every queued scan (so game_cells.json
+# equals the on-chain set), then pause it so our finalize nonce can't race it.
+Q=/tmp/scan_queue; W=/tmp/scan_work; tries=0
+echo "[finalize/${SWARM}/${DRONE_ID}] waiting for the scan drainer to catch up…" >&2
+while [ -s "$Q" ] || [ -s "$W" ]; do
+    tries=$((tries + 1)); [ "$tries" -gt 900 ] && { echo "[finalize/${SWARM}/${DRONE_ID}] queue not draining — abort" >&2; exit 1; }
+    sleep 2
+done
+: > /tmp/finalizing      # pause the drainer from grabbing new scans
+sleep 2                  # let any in-flight submit settle
+
 [ -f "$ACC" ] || { echo "[finalize/${SWARM}/${DRONE_ID}] no scans yet — press S to scan first" >&2; exit 1; }
 N=$(python3 -I -c "import json;print(len(json.load(open('$ACC'))['cells_x']))")
 [ "$N" -gt 0 ] || { echo "[finalize/${SWARM}/${DRONE_ID}] zero cells — scan first" >&2; exit 1; }

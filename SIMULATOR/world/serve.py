@@ -117,8 +117,9 @@ ACTIONS = {
     "advance":      (re.compile(r"^convoy-commander$"),          "/node/advance.sh",           0),
     "submit":       (re.compile(r"^convoy-machine-(alpha|bravo)-[1-5]$"), "/node/submit_telemetry.sh", 4),
     "scan":         (re.compile(r"^convoy-machine-(alpha|bravo)-[1-5]$"), "/app/append_scan_one.sh",   5),
-    "finalize":     (re.compile(r"^convoy-machine-(alpha|bravo)-[1-5]$"), "/app/finalize_telemetry.sh", 2),
-    "prove":        (re.compile(r"^convoy-prover-api-(alpha|bravo)$"),    "/app/watch-prove.sh",       1),
+    "finalize":     (re.compile(r"^convoy-machine-(alpha|bravo)-[1-5]$"), "/app/finalize_telemetry.sh", 2, 1200),
+    "prove":        (re.compile(r"^convoy-prover-api-(alpha|bravo)$"),    "/app/prove_now.sh",         1),
+    "report":       (re.compile(r"^convoy-submitter-(alpha|bravo)$"),     "/report.sh",                0, 1200),
 }
 
 
@@ -489,7 +490,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         spec = ACTIONS.get(action)
         if not spec:
             return self.send_error(400, "unknown action")
-        node_re, script, maxargs = spec
+        node_re, script, maxargs = spec[0], spec[1], spec[2]
+        tmo = spec[3] if len(spec) > 3 else 180
         if not NODE_RE.match(node) or not node_re.match(node):
             return self.send_error(400, "node not allowed for this action")
         if (not isinstance(args, list) or len(args) > maxargs
@@ -497,7 +499,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send_error(400, "bad args")
         cmd = ["docker", "exec", node, "sh", script] + [str(a) for a in args]
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=tmo)
         except subprocess.TimeoutExpired:
             return self._send_json({"ok": False, "code": -1, "out": "exec timed out"}, code=504)
         return self._send_json({

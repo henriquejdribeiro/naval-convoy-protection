@@ -293,9 +293,9 @@
   function telemetryFor(id) {
     return telem[id] || (telem[id] = { samples: [], lastLat: null, lastLon: null, pathPts: [], pathLine: null, saveTimer: 0 });
   }
-  function pushSample(g) {
+  function pushSample(g, extra) {
     const tl = telemetryFor(g.userData.id), lat = g.userData.lat, lon = g.userData.lon;
-    tl.samples.push({ seq: tl.samples.length, t: Date.now(), lat: +lat.toFixed(6), lon: +lon.toFixed(6), lat_e7: Math.round(lat * 1e7), lon_e7: Math.round(lon * 1e7) });
+    tl.samples.push(Object.assign({ seq: tl.samples.length, t: Date.now(), lat_e7: Math.round(lat * 1e7), lon_e7: Math.round(Math.abs(lon) * 1e7) }, extra || {}));
     tl.lastLat = lat; tl.lastLon = lon;
     tl.pathPts.push(new T.Vector3(lonToX(lon), 0.5, latToZ(lat)));
     if (tl.pathLine) { scene.remove(tl.pathLine); tl.pathLine.geometry.dispose(); }
@@ -304,6 +304,7 @@
     scheduleSave(g.userData.id);
   }
   function recordSample(g) {
+    if (window.CONVOY_MODE === 'play') return;          // game: telemetry comes from S-scans only, not movement
     const tl = telemetryFor(g.userData.id);
     if (tl.lastLat === null) { pushSample(g); return; }
     if (Math.hypot(g.userData.lat - tl.lastLat, g.userData.lon - tl.lastLon) >= SAMPLE_STEP) pushSample(g);
@@ -323,7 +324,7 @@
   }
   function select(g) {
     selected = g; selRing.visible = !!g;
-    if (g) { const tl = telemetryFor(g.userData.id); if (!tl.samples.length) pushSample(g); }
+    if (g && window.CONVOY_MODE !== 'play') { const tl = telemetryFor(g.userData.id); if (!tl.samples.length) pushSample(g); }
     updateSelHud();
   }
   function selectAt(e) {
@@ -366,7 +367,7 @@
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       if (selected) { keys[e.key] = true; e.preventDefault(); }
     } else if (e.key === 'Enter') { if (selected) saveTelemetry(selected.userData.id); }
-    else if ((e.key === 'c' || e.key === 'C') && selected) {
+    else if ((e.key === 'c' || e.key === 'C') && selected && window.CONVOY_MODE !== 'play') {
       const tl = telemetryFor(selected.userData.id);
       tl.samples = []; tl.lastLat = tl.lastLon = null; tl.pathPts = [];
       if (tl.pathLine) { scene.remove(tl.pathLine); tl.pathLine.geometry.dispose(); tl.pathLine = null; }
@@ -464,6 +465,8 @@
     screenOf(id) { const g = byId(id); if (!g) return null; const v = g.position.clone().project(camera); const w = host.clientWidth, h = host.clientHeight; return { x: (v.x*0.5+0.5)*w, y: (-v.y*0.5+0.5)*h, visible: v.z < 1 }; },
     // ── game hooks ──────────────────────────────────────────────────────────
     selectedId() { return selected ? selected.userData.id : null; },
+    // Record ONE telemetry sample at a drone's current position (game S-scan).
+    scan(id, extra) { const g = byId(id); if (!g) return 0; pushSample(g, extra); return telemetryFor(id).samples.length; },
     // Persistent keyed coverage tile on the water, independent of the demo's
     // clearTracks layer. Same key overwrites in place; clearCover() wipes all.
     coverCell(key, lon, lat, hLon, hLat, color, opacity, y) {

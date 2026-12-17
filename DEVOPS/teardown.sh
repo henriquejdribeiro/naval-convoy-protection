@@ -12,6 +12,7 @@
 #   • the convoy-l1 network
 #   • host-side scratch (.tmp-l1/.tmp-l2, bootstrap/output, deployments/local.env,
 #     DEVOPS/<poc>/.env, stray deploy logs)
+#   • game telemetry (SIMULATOR/poc1/game/telemetry/* — every drone folder)
 # It NEVER removes built images (expensive to rebuild) unless you pass --images.
 #
 # Usage:
@@ -86,6 +87,17 @@ rm_scratch(){  # $1 = poc1|poc2
         fi
         run rm -rf "${x}"
     done
+
+    # game telemetry: wipe ALL drone folders/files so each game starts clean
+    # (gameplay output, not run state — removed unconditionally, tracked or not;
+    #  the telemetry/ dir itself stays so serve.py can recreate drone folders).
+    if [ "${p}" = "poc1" ]; then
+        local tele="SIMULATOR/poc1/game/telemetry"
+        if [ -d "${tele}" ] && [ -n "$(ls -A "${tele}" 2>/dev/null)" ]; then
+            say "wiping game telemetry (${tele}/*)"
+            run find "${tele}" -mindepth 1 -not -name '.gitkeep' -delete
+        fi
+    fi
 }
 
 # =============================================================================

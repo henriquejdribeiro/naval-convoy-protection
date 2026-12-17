@@ -39,10 +39,11 @@ case "$SWARM" in
     *) echo "[drone-watch] swarm must be alpha|bravo (got '$SWARM')" >&2; exec sleep infinity ;;
 esac
 
-# GAME MODE: held — the human flies me from the 3D world (S=scan+append, T=finalize).
+# GAME MODE: the human flies me from the 3D world. S enqueues a scan (instant);
+# this background DRAINER submits the queued cells one-by-one (sequential nonce).
 if [ "${CONVOY_GAME_MODE:-0}" = "1" ]; then
-    echo "[drone-watch/${SWARM}/${DRONE_ID}] GAME MODE — held; human drives scan+finalize from the 3D world" >&2
-    exec sleep infinity
+    echo "[drone-watch/${SWARM}/${DRONE_ID}] GAME MODE — scan drainer online (S enqueues, I submit in background)" >&2
+    exec sh /app/scan_drainer.sh "$SWARM" "$DRONE_ID"
 fi
 
 UP=$(printf '%s' "$SWARM" | tr 'a-z' 'A-Z')

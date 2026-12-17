@@ -131,11 +131,16 @@
   //  Water: faint = unseen · bright = seeing-now (cell under the drone) · filled =
   //  already seen. Client-side only — these scanned cells ARE the cells_x/y/p/ts
   //  arrays a later step will hand to the real submit. ───────────────────────────
-  var ZONES = {
-    alpha: { lon0: -16, lon1: -15, lat0: 37, lat1: 38, color: GREEN,  drones: ['a1','a2','a3','a4','a5'], sq: 0.1 },  // 2 lanes × 10 = 20 (10 up + 10 back)
-    bravo: { lon0: -15, lon1: -13, lat0: 37, lat1: 38, color: PURPLE, drones: ['b1','b2','b3','b4','b5'], sq: 0.2 }   // 2 lanes ×  5 = 10 ( 5 up +  5 back)
+  // The game grid IS the circuit's accounting grid (safe_area_verify_*.cairo):
+  //   drone d (0-based; id a{d+1}/b{d+1}) owns strip x_start = zoneX + d·stripW,
+  //   y_start = zoneY. Each S scan snaps to the cell grid and covers a 2×2
+  //   footprint; a strip is covered only when ALL cols×rows cells are lit =
+  //   cover_map == FULL_MASK. So HUD 100% ⇔ the proof will verify. E7 coords are
+  //   the circuit's (positive magnitude); game lon = −(E7/1e7) (west).
+  var CIRCUIT = {
+    alpha: { zoneX: 150000000, zoneY: 370000000, cell: 500000,  half: 500000,  stripW: 2000000, cols: 4, rows: 20, color: GREEN,  pmin: 7000, drones: ['a1','a2','a3','a4','a5'] },
+    bravo: { zoneX: 130000000, zoneY: 370000000, cell: 1000000, half: 1000000, stripW: 4000000, cols: 4, rows: 10, color: PURPLE, pmin: 7000, drones: ['b1','b2','b3','b4','b5'] }
   };
-  var SQ = 0.2;   // default square-tile side (°) when a zone omits sq.
   var cov = { active: false, started: false, grid: {}, total: 0, scanned: 0, timeLeft: 420, timer: 0, keyBound: false, submitted: {}, proved: {}, reported: {} };
   var BLUE = 0x38bdf8;
   // piloting: click, or A/D cycle the selection through the whole convoy; the
@@ -145,81 +150,93 @@
 
   function buildGrid() {
     cov.grid = {}; cov.total = 0; cov.scanned = 0; cov.submitted = {}; cov.proved = {}; cov.reported = {};
-    Object.keys(ZONES).forEach(function (zk) {
-      var z = ZONES[zk], stripW = (z.lon1 - z.lon0) / z.drones.length, sq = z.sq || SQ;
-      var cols = Math.max(1, Math.round(stripW / sq));                 // SQUARE tiles of side ≈ sq°
-      var rows = Math.max(1, Math.round((z.lat1 - z.lat0) / sq));
-      var tLon = stripW / cols, tLat = (z.lat1 - z.lat0) / rows;
-      z.drones.forEach(function (id, di) {
-        var sLon0 = z.lon0 + di * stripW, cells = [], ci = 0;
-        for (var cy = 0; cy < rows; cy++) for (var cx = 0; cx < cols; cx++) {
-          cells.push({ ci: ci++,
-            lon: sLon0 + (cx + 0.5) * tLon, lat: z.lat0 + (cy + 0.5) * tLat,
-            hLon: tLon / 2, hLat: tLat / 2, scanned: false });
+    Object.keys(CIRCUIT).forEach(function (sw) {
+      var z = CIRCUIT[sw], hCell = (z.cell / 1e7) / 2;                 // half accounting-cell, in degrees
+      z.drones.forEach(function (id, d) {
+        var xStart = z.zoneX + d * z.stripW, yStart = z.zoneY;         // circuit strip origin (E7)
+        var cells = [], byId = {};
+        for (var r = 0; r < z.rows; r++) for (var c = 0; c < z.cols; c++) {
+          var ci = r * z.cols + c;                                     // == circuit block_id = row*COLS+col
+          var cl = { ci: ci, c: c, r: r,
+            lon: -((xStart + (c + 0.5) * z.cell) / 1e7),               // game lon = −(E7/1e7) (west)
+            lat:  (yStart + (r + 0.5) * z.cell) / 1e7,
+            hLon: hCell, hLat: hCell, covered: false };
+          cells.push(cl); byId[ci] = cl;
+          W.coverCell('base:' + id + ':' + ci, cl.lon, cl.lat, hCell * 0.94, hCell * 0.94, z.color, 0.08, 0.54);
         }
-        cov.grid[id] = { color: z.color, cells: cells, need: cells.length };
+        cov.grid[id] = { sw: sw, d: d, color: z.color, cell: z.cell, half: z.half,
+          xStart: xStart, yStart: yStart, cols: z.cols, rows: z.rows, pmin: z.pmin,
+          cells: cells, byId: byId, need: cells.length, got: 0 };
         cov.total += cells.length;
-        cells.forEach(function (c) {                                   // faint "unseen" base grid
-          W.coverCell('base:' + id + ':' + c.ci, c.lon, c.lat, c.hLon * 0.94, c.hLat * 0.94, z.color, 0.08, 0.54);
-        });
       });
     });
   }
 
   var scanBusy = {};                                                   // one in-flight append per drone (nonce safety)
+  function footprint(g, p) {                                           // circuit snap + cover_blocks: which 2×2 does a scan here cover?
+    var cell = g.cell, half = g.half;
+    var XR = Math.round(Math.abs(p.lon) * 1e7), YR = Math.round(p.lat * 1e7);   // E7 (positive magnitude)
+    var X = Math.floor((XR + cell / 2) / cell) * cell;                 // == append_scan_one.sh snap
+    var Y = Math.floor((YR + cell / 2) / cell) * cell;
+    var dx = X - half - g.xStart, dy = Y - half - g.yStart;           // circuit cover_blocks
+    var ok = dx >= 0 && dy >= 0 && dx <= (g.cols - 2) * cell && dy <= (g.rows - 2) * cell
+             && dx % cell === 0 && dy % cell === 0;
+    if (!ok) return { lonE7: XR, latE7: YR, valid: false };            // out-of-strip scan → signed but covers nothing (circuit SKIPs)
+    var col = dx / cell, row = dy / cell;
+    return { lonE7: XR, latE7: YR, valid: true,
+      cis: [row * g.cols + col, row * g.cols + col + 1, (row + 1) * g.cols + col, (row + 1) * g.cols + col + 1],
+      sLon: -(X / 1e7), sLat: Y / 1e7, hFoot: cell / 1e7 };            // 2×2 footprint = one cell half-extent in degrees
+  }
   function scanAt() {                                                   // S → scan here + a REAL append_scan tick on L2
     if (!cov.active) return;
     var id = W.selectedId && W.selectedId(); if (!id || !cov.grid[id]) return;  // drones only
     if (scanBusy[id]) return;
     var p = W.posOf(id); if (!p) return;
-    var g = cov.grid[id];
-    var hit = null;                                                     // grid cell under the drone, if any (for the coverage visual)
-    for (var i = 0; i < g.cells.length; i++) {
-      var c = g.cells[i];
-      if (Math.abs(p.lon - c.lon) <= c.hLon && Math.abs(p.lat - c.lat) <= c.hLat) { hit = c; break; }
-    }
-    if (hit && !hit.scanned) {                                          // first time over this cell → light it + count coverage
-      hit.scanned = true; cov.scanned++;
-      W.coverCell('scan:' + id + ':' + hit.ci, hit.lon, hit.lat, hit.hLon * 0.92, hit.hLat * 0.92, g.color, 0.44, 0.57);
+    var g = cov.grid[id], fp = footprint(g, p);
+    if (fp.valid) {                                                    // light the (up to 4) cells this scan's footprint covers
+      fp.cis.forEach(function (ci) {
+        var cl = g.byId[ci]; if (cl && !cl.covered) {
+          cl.covered = true; g.got++; cov.scanned++;
+          W.coverCell('scan:' + id + ':' + ci, cl.lon, cl.lat, cl.hLon * 0.92, cl.hLat * 0.92, g.color, 0.44, 0.57);
+        }
+      });
       updateHUD();
     }
-    var lonE7 = Math.round(Math.abs(p.lon) * 1e7), latE7 = Math.round(p.lat * 1e7);
-    var sw = id.charAt(0) === 'a' ? 'alpha' : 'bravo', nn = id.slice(1);
-    var node = 'convoy-machine-' + sw + '-' + nn;
+    var sw = g.sw, nn = id.slice(1), node = 'convoy-machine-' + sw + '-' + nn;
     scanBusy[id] = true;                                               // block re-entry until this append confirms (nonce)
-    fetch('/api/scan?drone=' + id + '&lon_e7=' + lonE7 + '&lat_e7=' + latE7)
+    fetch('/api/scan?drone=' + id + '&lon_e7=' + fp.lonE7 + '&lat_e7=' + fp.latE7)
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         var pc = d ? d.p_contact : 0;
         if (W.scan) W.scan(id, { p_contact: pc });                     // local honest telemetry = this scan
-        if (hit) {                                                     // over a cell → tag it + repaint red on a detection
-          hit.p_contact = pc;
-          if (d && pc >= d.p_min) {
-            hit.detected = true;
-            W.coverCell('scan:' + id + ':' + hit.ci, hit.lon, hit.lat, hit.hLon * 0.92, hit.hLat * 0.92, 0xff3b3b, 0.55, 0.60);
-          }
+        if (fp.valid && d && pc >= (d.p_min || g.pmin)) {              // detection → repaint the footprint red
+          fp.cis.forEach(function (ci) { var cl = g.byId[ci]; if (cl) W.coverCell('scan:' + id + ':' + ci, cl.lon, cl.lat, cl.hLon * 0.92, cl.hLat * 0.92, 0xff3b3b, 0.55, 0.60); });
         }
-        return execNode(node, 'scan', [sw, nn, String(lonE7), String(latE7), String(pc)]);  // ONE real append_scan on L2
+        return execNode(node, 'scan', [sw, nn, String(fp.lonE7), String(fp.latE7), String(pc)]);  // ONE real append_scan on L2
       })
-      .then(function (rr) { if (rr && rr.out) console.log('[S/' + id + '] ' + rr.out); })
+      .then(function (rr) { gameLog('[S/' + id + '] ', rr); })
       .catch(function () {})
       .then(function () { scanBusy[id] = false; });                    // release (finally)
   }
 
-  function submitTelemetry() {                                        // T → selected drone FINALIZES its telemetry on L2 (signs its scans)
+  function submitTelemetry() {                                        // T → selected drone FINALIZES (signs) its telemetry on L2; gated on real success
     if (!cov.started) return;
     var id = W.selectedId && W.selectedId(); if (!id || !cov.grid[id]) return;  // drones only
-    if (cov.submitted[id]) return;
-    cov.submitted[id] = true;
-    var leader = id.charAt(0) === 'a' ? 'a1' : 'b1', color = cov.grid[id].color;
-    if (id !== leader) {                                               // visual: follower beams up to the sequencer
-      var p = W.posOf(id), l = W.posOf(leader);
-      if (p && l && W.drawTrack) W.drawTrack('submit', [{ lon: p.lon, lat: p.lat }, { lon: l.lon, lat: l.lat }], color);
-    }
+    if (cov.submitted[id]) return;                                    // in-flight or done
+    cov.submitted[id] = 'pending';                                    // lock (reset on failure → retry)
     var sw = id.charAt(0) === 'a' ? 'alpha' : 'bravo', nn = id.slice(1);
+    var leader = id.charAt(0) === 'a' ? 'a1' : 'b1', color = cov.grid[id].color;
+    if (id !== leader) { var p = W.posOf(id), l = W.posOf(leader); if (p && l && W.drawTrack) W.drawTrack('submit', [{ lon: p.lon, lat: p.lat }, { lon: l.lon, lat: l.lat }], color); }
+    var body = openLogPanel('Drone ' + id + ' — finalize (sign) telemetry on L2');
+    logLine(body, '[T/' + id + '] waiting for scans to settle, then signing…', false);
     execNode('convoy-machine-' + sw + '-' + nn, 'finalize', [sw, nn])   // REAL: sign + finalize_telemetry on L2
-      .then(function (rr) { if (rr && rr.out) console.log('[T/' + id + '] ' + rr.out); })
-      .catch(function () {});
+      .then(function (rr) {
+        var bad = logOut(body, '[T/' + id + '] ', (rr && rr.out) || '');
+        if (rr && rr.ok && !bad) { cov.submitted[id] = 'done'; logLine(body, '\u2713 ' + id + ' finalized on L2', false); }
+        else { cov.submitted[id] = false; logLine(body, '\u2717 ' + id + ' finalize failed — retry T', true); }
+        updateHUD();
+      })
+      .catch(function (err) { cov.submitted[id] = false; logLine(body, '\u2717 ' + id + ' finalize failed: ' + err, true); updateHUD(); });
     updateHUD();
   }
 
@@ -227,28 +244,64 @@
     if (!cov.started) return;
     var id = W.selectedId && W.selectedId();
     if (id !== 'a1' && id !== 'b1') return;                           // only the leaders (sequencers) prove
-    if (cov.proved[id]) return;
-    cov.proved[id] = true;
+    if (cov.proved[id]) return;                                       // already proving / proved
+    cov.proved[id] = 'pending';                                       // lock (reset on refusal → retry)
+    var sw = id === 'a1' ? 'alpha' : 'bravo';
     var relay = id === 'a1' ? 'F' : 'B', color = id === 'a1' ? GREEN : PURPLE;   // alpha→ship F, bravo→ship B
-    var p = W.posOf(id), r = W.posOf(relay);
-    if (p && r && W.drawTrack) W.drawTrack('prove', [{ lon: p.lon, lat: p.lat }, { lon: r.lon, lat: r.lat }], color);
+    var body = openLogPanel('Leader ' + id + ' — prove ' + sw + ' + ship to relay ' + relay);
+    logLine(body, '[P/' + id + '] fetching swarm + triggering STARK prove… (async — watch convoy-prover-api-' + sw + ' with C)', false);
+    execNode('convoy-prover-api-' + sw, 'prove', [sw])                 // REAL: fetch swarm + trigger STARK prove+submit
+      .then(function (rr) {
+        var bad = logOut(body, '[P/' + id + '] ', (rr && rr.out) || '');
+        if (rr && rr.ok && !bad) {                                    // TRIGGER accepted (all finalized + fetched); prove runs async
+          cov.proved[id] = 'done';
+          var p = W.posOf(id), r = W.posOf(relay);
+          if (p && r && W.drawTrack) W.drawTrack('prove', [{ lon: p.lon, lat: p.lat }, { lon: r.lon, lat: r.lat }], color);
+          logLine(body, '\u2713 ' + sw + ' proving — on success it delivers to ship ' + relay + ', then press R there', false);
+        } else {
+          cov.proved[id] = false;                                      // refused (swarm not all finalized) → press T on each drone, retry P
+          logLine(body, '\u2717 ' + id + ' not triggered — finalize (T) all 5 drones first, then P again', true);
+        }
+        updateHUD();
+      })
+      .catch(function (err) { cov.proved[id] = false; logLine(body, '\u2717 ' + id + ' prove failed: ' + err, true); updateHUD(); });
     updateHUD();
   }
 
-  function reportL1() {                                               // R → relay ship submits its proof to L1; blue consensus beams to the fleet
+  function reportL1() {                                               // R → relay ship SUBMITS its held proof to L1 (real); beams on success
     if (!cov.started) return;
     var id = W.selectedId && W.selectedId();
     if (id !== 'B' && id !== 'F') return;                            // only the relay ships settle on L1
     var needLeader = id === 'F' ? 'a1' : 'b1';                       // F carries alpha (a1), B carries bravo (b1)
-    if (!cov.proved[needLeader] || cov.reported[id]) return;         // must have received its swarm's proof first
-    cov.reported[id] = true;
-    var p = W.posOf(id);                                             // blue beams to the other 5 L1 validators (consensus)
-    ['A', 'B', 'C', 'D', 'E', 'F'].forEach(function (s) {
-      if (s === id) return;
-      var q = W.posOf(s); if (p && q && W.drawTrack) W.drawTrack('settle', [{ lon: p.lon, lat: p.lat }, { lon: q.lon, lat: q.lat }], BLUE);
-    });
+    if (cov.proved[needLeader] !== 'done') return;                   // that swarm's proof must have really triggered (P)
+    if (cov.reported[id]) return;                                    // in-flight or already done
+    cov.reported[id] = true;                                         // lock (reset to false on failure → retry)
+    var sw = id === 'F' ? 'alpha' : 'bravo';
+    var body = openLogPanel('Relay ' + id + ' — submit ' + sw + ' proof to L1');
+    logLine(body, '[R/' + id + '] ship ' + id + ' submitting its held ' + sw + ' proof to L1 (own relay key)…', false);
+    execNode('convoy-submitter-' + sw, 'report', [])                 // REAL: ship runs convoy-submitter on the held bundle
+      .then(function (rr) {
+        var reverted = logOut(body, '[R/' + id + '] ', (rr && rr.out) || '');
+        if (rr && rr.ok && !reverted) {
+          cov.reported[id] = 'done';
+          var p = W.posOf(id);                                       // consensus beams to the other 5 validators
+          ['A', 'B', 'C', 'D', 'E', 'F'].forEach(function (s) {
+            if (s === id) return;
+            var q = W.posOf(s); if (p && q && W.drawTrack) W.drawTrack('settle', [{ lon: p.lon, lat: p.lat }, { lon: q.lon, lat: q.lat }], BLUE);
+          });
+          logLine(body, '\u2713 ' + sw + ' proof verified on L1 (isMissionSafe)', false);
+          updateHUD();
+          if (cov.reported['B'] === 'done' && cov.reported['F'] === 'done') setTimeout(showAdvance, 900);
+        } else {
+          cov.reported[id] = false;                                  // not shipped yet / failed → allow retry
+          logLine(body, '\u2717 ' + id + ' submit failed — prove the swarm (P), wait for delivery, then R again', true);
+        }
+      })
+      .catch(function (err) {
+        cov.reported[id] = false;
+        logLine(body, '\u2717 ' + id + ' report failed: ' + err, true);
+      });
     updateHUD();
-    if (cov.reported['B'] && cov.reported['F']) setTimeout(showAdvance, 900);   // dual-safe → commander may advance
   }
 
   // ── commander's finale: gold Advance button on D once both swarms are dual-safe ──
@@ -279,8 +332,24 @@
     document.body.appendChild(wrap);
     var ab = wrap.querySelector('#adv-btn'), done = false;
     ab.addEventListener('click', function () {
-      if (done) return; done = true; ab.disabled = true; ab.classList.add('done'); ab.textContent = '✓ Convoy advancing';
-      advanceConvoy();
+      if (done) return; done = true; ab.disabled = true; ab.textContent = '→ Ordering advance…';
+      var body = openLogPanel('Commander D — advance (L1 CommandLog)');
+      execNode('convoy-commander', 'advance', [])                     // REAL: advance.sh checks isDualSafe on L1, then advances
+        .then(function (rr) {
+          var reverted = logOut(body, '[advance] ', (rr && rr.out) || '');
+          if (rr && rr.ok && !reverted) {
+            ab.classList.add('done'); ab.textContent = '✓ Convoy advancing';
+            logLine(body, '✓ advance recorded on L1 — convoy proceeding', false);
+            advanceConvoy();                                          // cinematic ONLY after the real advance lands
+          } else {
+            ab.disabled = false; done = false; ab.textContent = '⚡ Advance convoy (retry)';
+            logLine(body, '✗ advance rejected — both swarms must be proven dual-safe on L1 first', true);
+          }
+        })
+        .catch(function (err) {
+          ab.disabled = false; done = false; ab.textContent = '⚡ Advance convoy (retry)';
+          logLine(body, '✗ advance failed: ' + err, true);
+        });
     });
     (function track() {
       requestAnimationFrame(track);
@@ -338,31 +407,34 @@
     var id = W.selectedId && W.selectedId(), shown = false;
     if (id && cov.grid[id]) {
       var p = W.posOf(id), g = cov.grid[id];
-      if (p) for (var i = 0; i < g.cells.length; i++) {
-        var c = g.cells[i];
-        if (Math.abs(p.lon - c.lon) <= c.hLon && Math.abs(p.lat - c.lat) <= c.hLat) {
-          W.coverCell('live', c.lon, c.lat, c.hLon, c.hLat, c.scanned ? 0xffffff : g.color, c.scanned ? 0.10 : 0.62, 0.60);
-          shown = true; break;
+      if (p) {
+        var fp = footprint(g, p);                                      // the 2×2 this position would scan
+        if (fp.valid) {
+          var seen = fp.cis.every(function (ci) { return g.byId[ci] && g.byId[ci].covered; });
+          W.coverCell('live', fp.sLon, fp.sLat, fp.hFoot, fp.hFoot, seen ? 0xffffff : g.color, seen ? 0.10 : 0.62, 0.62);
+          shown = true;
         }
       }
     }
-    if (!shown) W.coverCell('live', 0, 0, 0.0001, 0.0001, 0x000000, 0, 0.60);   // not over a cell → hide
+    if (!shown) W.coverCell('live', 0, 0, 0.0001, 0.0001, 0x000000, 0, 0.60);   // off-strip → hide
   }
 
   function fmt(s) { var m = Math.floor(s / 60), ss = s % 60; return m + ':' + (ss < 10 ? '0' : '') + ss; }
 
   function updateHUD() {
     var hud = document.getElementById('game-hud'); if (!hud) return;
+    var nDone = function (o) { return Object.keys(o).filter(function (k) { return o[k] === 'done'; }).length; };
     var t = hud.querySelector('#hud-timer'), cvt = hud.querySelector('#hud-cov'), bar = hud.querySelector('#hud-bar > i');
     var sub = hud.querySelector('#hud-sub');
     if (t) { t.textContent = fmt(cov.timeLeft); t.className = cov.timeLeft <= 60 ? 'low' : ''; }
-    if (cvt) cvt.textContent = cov.scanned + ' / ' + cov.total + ' cells';
+    var selId = W.selectedId && W.selectedId(), selG = selId && cov.grid[selId];
+    if (cvt) cvt.textContent = cov.scanned + ' / ' + cov.total + ' cells' + (selG ? '   (' + selId + ' ' + selG.got + '/' + selG.need + ')' : '');
     if (bar) bar.style.width = (cov.total ? (cov.scanned / cov.total * 100) : 0).toFixed(1) + '%';
-    if (sub) sub.textContent = Object.keys(cov.submitted).length + ' / 10 drones';
+    if (sub) sub.textContent = nDone(cov.submitted) + ' / 10 drones';
     var prf = hud.querySelector('#hud-prf');
-    if (prf) prf.textContent = Object.keys(cov.proved).length + ' / 2 swarms';
+    if (prf) prf.textContent = nDone(cov.proved) + ' / 2 swarms';
     var l1 = hud.querySelector('#hud-l1');
-    if (l1) l1.textContent = Object.keys(cov.reported).length + ' / 2 relays';
+    if (l1) l1.textContent = nDone(cov.reported) + ' / 2 relays';
   }
 
   function showHUD() {
@@ -515,6 +587,11 @@
     var err = looksReverted(out);
     (out || '').split('\n').forEach(function (l) { if (l.trim()) logLine(body, tag + l, err); });
     return err;
+  }
+  function gameLog(tag, rr) {                                        // route one exec result to the bottom-left panel
+    var body = openLogPanel('Convoy — live mission log');
+    if (rr && typeof rr.out === 'string' && rr.out.trim()) logOut(body, tag, rr.out);
+    else logLine(body, tag + (rr && rr.ok === false ? '(failed — see container log)' : 'done'), !(rr && rr.ok));
   }
 
   // ── live container-log viewer: C on a selected unit → pick → W/X move → Enter opens ──

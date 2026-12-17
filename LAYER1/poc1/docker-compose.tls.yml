@@ -58,10 +58,12 @@ services:
     entrypoint: ["/bin/sh","-c","export PRIVATE_KEY=\"$$(cat /key/evm_pk)\"; exec python3 /submit_receiver.py"]
     volumes:
       - ./PROOF/poc1/submitter/submit_receiver.py:/submit_receiver.py:ro
+      - ./PROOF/poc1/submitter/report.sh:/report.sh:ro
       - ship-f-key:/key:ro            # alpha relay EVM key, sealed on the ship
       - submissions-alpha:/submissions
     environment:
       SWARM: alpha
+      CONVOY_GAME_MODE: ${CONVOY_GAME_MODE:-0}
       URL: http://ship-f:8545         # LOCAL ship node — loopback, no TLS on this hop
       # the SAME STARK-suite + Verifier addresses now on prover-api-alpha (l2.yml:200-207):
       CONVOY_VERIFIER_ADDR:            "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512"
@@ -79,10 +81,12 @@ services:
     entrypoint: ["/bin/sh","-c","export PRIVATE_KEY=\"$$(cat /key/evm_pk)\"; exec python3 /submit_receiver.py"]
     volumes:
       - ./PROOF/poc1/submitter/submit_receiver.py:/submit_receiver.py:ro
+      - ./PROOF/poc1/submitter/report.sh:/report.sh:ro
       - ship-b-key:/key:ro            # bravo relay EVM key, sealed on the ship
       - submissions-bravo:/submissions
     environment:
       SWARM: bravo
+      CONVOY_GAME_MODE: ${CONVOY_GAME_MODE:-0}
       URL: http://ship-b:8545         # LOCAL ship node — loopback, no TLS on this hop
       # the SAME STARK-suite + Verifier addresses now on prover-api-bravo (l2.yml:200-207):
       CONVOY_VERIFIER_ADDR:            "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512"

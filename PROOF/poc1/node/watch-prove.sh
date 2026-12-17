@@ -54,6 +54,12 @@ finalized() { starkli call "$CONV" get_pubkey "$MISSION_ID" "$1" --rpc "$RPC_URL
              | grep -oE '0x[0-9a-fA-F]+' | head -n1; }
 nonzero() { v="${1#0x}"; [ -n "$v" ] && [ -n "$(printf '%s' "$v" | tr -d '0')" ]; }
 
+# GAME MODE: held — the human triggers prove on demand with P (prove_now.sh).
+if [ "${CONVOY_GAME_MODE:-0}" = "1" ]; then
+    log "GAME MODE — held; press P in the 3D world to prove this swarm"
+    exec sleep infinity
+fi
+
 log "prover online — I prove my own swarm once it has fully reported on L2 (${RPC_URL})"
 
 # 1. mission brief: convoy_protocol address (factory-published manifest).
