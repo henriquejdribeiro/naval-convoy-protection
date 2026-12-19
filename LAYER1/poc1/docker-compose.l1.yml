@@ -50,7 +50,7 @@ services:
     container_name: convoy-ship-a
     hostname: ship-a
     volumes:
-      - ./LAYER1/poc1/besu-l1/networkFiles/genesis.json:/config/genesis.json:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l1/genesis.json:/config/genesis.json:ro
       - ship-a-node:/nodekey
       - ship-a-data:/data
     command:
@@ -81,7 +81,7 @@ services:
     hostname: ship-b
     depends_on: [ship-a]
     volumes:
-      - ./LAYER1/poc1/besu-l1/networkFiles/genesis.json:/config/genesis.json:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l1/genesis.json:/config/genesis.json:ro
       - ship-b-node:/nodekey
       - ship-b-data:/data
       - ship-b-key:/key          # bravo relay — holds the swarm's deployer key
@@ -108,7 +108,7 @@ services:
     hostname: ship-c
     depends_on: [ship-a]
     volumes:
-      - ./LAYER1/poc1/besu-l1/networkFiles/genesis.json:/config/genesis.json:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l1/genesis.json:/config/genesis.json:ro
       - ship-c-node:/nodekey
       - ship-c-data:/data
     command:
@@ -134,7 +134,7 @@ services:
     hostname: ship-d
     depends_on: [ship-a]
     volumes:
-      - ./LAYER1/poc1/besu-l1/networkFiles/genesis.json:/config/genesis.json:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l1/genesis.json:/config/genesis.json:ro
       - ship-d-node:/nodekey
       - ship-d-data:/data
       - ship-d-key:/key          # commander (anvil[7]) key — signs Registry.deploy
@@ -161,7 +161,7 @@ services:
     hostname: ship-e
     depends_on: [ship-a]
     volumes:
-      - ./LAYER1/poc1/besu-l1/networkFiles/genesis.json:/config/genesis.json:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l1/genesis.json:/config/genesis.json:ro
       - ship-e-node:/nodekey
       - ship-e-data:/data
     command:
@@ -187,7 +187,7 @@ services:
     hostname: ship-f
     depends_on: [ship-a]
     volumes:
-      - ./LAYER1/poc1/besu-l1/networkFiles/genesis.json:/config/genesis.json:ro
+      - ./SIMULATOR/poc1/demo/.tmp-l1/genesis.json:/config/genesis.json:ro
       - ship-f-node:/nodekey
       - ship-f-data:/data
       - ship-f-key:/key          # alpha relay — holds the swarm's deployer key

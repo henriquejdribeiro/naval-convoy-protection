@@ -94,6 +94,26 @@ ensure_node_key convoy-ship-d-node "0x3a18aac2f7ad9bb1d800331fcfa164ae152732dd26
 ensure_node_key convoy-ship-e-node "0xf422d1787a6821de53a5d26e697dbd1b823a82a61e97646feedaf70d504bc536"
 ensure_node_key convoy-ship-f-node "0x2ba0265b8f32b99779b2a54b594bc18dc2d8891f59ebecf43c5e2728e5cb34b0"
 
+# ── Phase 2: fresh SECRET genesis funder (not the well-known anvil[1]). Minted
+#    in-container (host/repo never see it) and pre-funded in a TEMPLATED live
+#    genesis — the committed genesis.json is now a template; the live one is
+#    generated to scratch with ONLY this funder + system contracts (no known-key
+#    EOA allocs). Must exist before the ships' genesis block is created. Every
+#    other actor is funded FROM this funder at runtime (fund_addr below).
+FAUCET_KEYVOL="convoy-faucet-key"
+FAUCET_ADDR=$(MSYS_NO_PATHCONV=1 docker run --rm --user 0:0 -v "${FAUCET_KEYVOL}:/key" --entrypoint sh "${NODE_IMG}" \
+  -c '[ -s /key/pk ] || cast wallet new --json 2>/dev/null | grep -oE "private_key...0x[0-9a-fA-F]{64}" | grep -oE "0x[0-9a-fA-F]{64}" | head -n1 > /key/pk; cast wallet address --private-key "$(cat /key/pk)"' | tr -d '[:space:]')
+mkdir -p "${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l1"
+python3 - "$FAUCET_ADDR" "${REPO_ROOT}/LAYER1/poc1/besu-l1/networkFiles/genesis.json" "${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l1/genesis.json" <<'PY'
+import json, sys
+funder, tmpl, out = sys.argv[1], sys.argv[2], sys.argv[3]
+g = json.load(open(tmpl))
+g["alloc"] = {k: v for k, v in g["alloc"].items() if "code" in v}   # keep system contracts (EIP-4788), drop known-key EOAs
+g["alloc"][funder] = {"balance": "1000000000000000000000000"}
+json.dump(g, open(out, "w"), indent=2)
+PY
+echo "  minted fresh secret genesis funder ${FAUCET_ADDR}; live genesis templated (scratch, funder-only alloc)"
+
 echo "  [1/4] L1 chain — 6 Besu QBFT validators (ships A–F)"
 echo "═══════════════════════════════════════════════════════════════"
 docker volume create convoy-l1-deployments >/dev/null   # shared L1 deploy record — must exist before any compose that declares it external
@@ -151,13 +171,8 @@ copy_ship_key() {   # $1 src vol  $2 src file  $3 dst vol  $4 dst file  (key sta
 # forge broadcast wants a funded sender); stays nonce-0 until deploy-l1.
 DEPLOYER_ADDR=$(mint_ship_key "${OWNER_KEYVOL}")
 
-# Genesis faucet (anvil[1], 0x7099… — pre-funded in genesis.json). Funds the fresh
-# mission signers so the OWNER (anvil[0]) sends NOTHING before deploy-l1: its nonce
-# must stay 0 or Registry/Verifier/CommandLog (and the predicted STARK_VERIFIER_ADDR)
-# shift off the addresses the whole stack hardcodes. A fixed bring-up authority like
-# the owner + the L2 deployer — NOT a mission identity.
-FAUCET_KEYVOL="convoy-faucet-key"
-ensure_ship_file "${FAUCET_KEYVOL}" "pk" "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
+# Genesis funder: minted fresh + secret above (Phase 2), pre-funded in the templated
+# live genesis — no longer the well-known anvil[1]. FAUCET_KEYVOL is set above.
 
 # Relay + commander signers: FRESH per mission, born inside each ship's volume
 # (no hardcoded key; host/repo never see it). Their derived addresses are
