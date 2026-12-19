@@ -37,10 +37,11 @@ services:
       AUTO_DECISION: "${CONVOY_COMMANDER_DECISION:-yes}"
       AUTO_OPEN_DECISION: "${CONVOY_COMMANDER_OPEN:-yes}"
       CONVOY_GAME_MODE: "${CONVOY_GAME_MODE:-0}"
-    entrypoint: ["sh","-c","sh /node/watch-open.sh & sh /node/watch-advance.sh; echo '[commander] watcher exited — idling'; sleep infinity"]
+    entrypoint: ["sh","-c","until [ -f /deploy/addresses.env ]; do sleep 1; done; . /deploy/addresses.env; sh /node/watch-open.sh & sh /node/watch-advance.sh; echo '[commander] watcher exited — idling'; sleep infinity"]
     volumes:
       - ./LAYER1/poc1/node:/node:ro
       - ship-d-key:/key          # commander key (/key/pk) — signs ADVANCE
+      - convoy-l1-deployments:/deploy:ro   # L1 deploy record (Phase 1)
     networks:
       - convoy-l1
 
@@ -267,6 +268,9 @@ volumes:
     name: convoy-deployer-alpha-key
   deployer-bravo-key:
     name: convoy-deployer-bravo-key
+  convoy-l1-deployments:
+    external: true
+    name: convoy-l1-deployments
 
 networks:
   convoy-l1:

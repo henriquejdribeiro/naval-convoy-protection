@@ -25,7 +25,7 @@ set -e
 : "${CONVOY_SPEED:=100}"
 export FOUNDRY_PROFILE="${FOUNDRY_PROFILE:-default}"
 export COMMANDER_ADDR ALPHA_RELAY_ADDR BRAVO_RELAY_ADDR STARK_VERIFIER_ADDR \
-       STARKNET_CORE_ADDR_ALPHA STARKNET_CORE_ADDR_BRAVO CONVOY_SPEED
+       STARKNET_CORE_ADDR_ALPHA STARKNET_CORE_ADDR_BRAVO CONVOY_SPEED MISSION_OWNER_ADDR
 
 WS=/workspace
 cd "$WS"
@@ -48,3 +48,25 @@ forge script script/DeployL1.s.sol \
   --broadcast | tee "$WS/deploy-l1.log"
 
 echo "[deploy-l1] L1 contracts deployed"
+
+# ── Publish the DEPLOY RECORD: the real on-chain addresses, parsed from this
+#    broadcast's OWN log, into the shared convoy-l1-deployments volume. Single
+#    source of truth every node reads at runtime (Phase 1). Parsing the deploy
+#    output (not local.env) means a fresh deployer's addresses flow here
+#    automatically in Step B.
+mkdir -p /deploy
+REG=$(grep -E "Registry[[:space:]]+deployed at:"  "$WS/deploy-l1.log" | grep -oE '0x[0-9a-fA-F]{40}' | head -1)
+VER=$(grep -E "Verifier[[:space:]]+deployed at:"  "$WS/deploy-l1.log" | grep -oE '0x[0-9a-fA-F]{40}' | head -1)
+CL=$(grep  -E "CommandLog[[:space:]]+deployed at:" "$WS/deploy-l1.log" | grep -oE '0x[0-9a-fA-F]{40}' | head -1)
+[ -n "$REG" ] && [ -n "$VER" ] && [ -n "$CL" ] || { echo "[deploy-l1] FAILED to parse deployed addresses from log" >&2; exit 1; }
+cat > /deploy/addresses.env <<EOF
+export REGISTRY_ADDR=$REG
+export CONVOY_VERIFIER_ADDR=$VER
+export VERIFIER_ADDR=$VER
+export COMMAND_LOG_ADDR=$CL
+export COMMANDLOG_ADDR=$CL
+EOF
+echo "[deploy-l1] deploy record → /deploy/addresses.env"
+echo "[deploy-l1]   Registry   $REG"
+echo "[deploy-l1]   Verifier   $VER"
+echo "[deploy-l1]   CommandLog $CL"

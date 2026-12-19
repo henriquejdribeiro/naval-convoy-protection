@@ -93,6 +93,8 @@ services:
       - ./LAYER1/poc1/contracts_solidity:/workspace
       - ./DEVOPS/poc1/node:/node:ro
       - convoy-devops-key:/key
+      - convoy-owner-key:/owner-key
+      - convoy-l1-deployments:/deploy
     networks:
       - convoy-l1
 
@@ -168,6 +170,8 @@ volumes:
     convoy-tls-ca: { name: convoy-tls-ca }
     convoy-tls-devops: { external: true, name: convoy-tls-devops }
     convoy-devops-key: { external: true, name: convoy-devops-key }
+    convoy-owner-key: { external: true, name: convoy-owner-key }
     convoy-deployer-protocol-key: { name: convoy-deployer-protocol-key }
+    convoy-l1-deployments: { external: true, name: convoy-l1-deployments }
 networks:
     convoy-l1: { external: true }

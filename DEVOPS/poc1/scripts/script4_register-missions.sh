@@ -47,11 +47,10 @@ TS_START="${TS_START:-$(date +%s)}"
 # ── Resolve contract addresses — env wins, else local.env, else fail ─────────
 REGISTRY_ADDR="${REGISTRY_ADDR:-}"
 CONVOY_VERIFIER_ADDR="${CONVOY_VERIFIER_ADDR:-}"
-LOCAL_ENV="${REPO_ROOT}/LAYER1/poc1/deployments/local.env"
-if [ -f "${LOCAL_ENV}" ]; then
-    [ -z "${REGISTRY_ADDR}" ]        && REGISTRY_ADDR=$(grep -E "^export REGISTRY_ADDR="        "${LOCAL_ENV}" | cut -d= -f2 | tr -d ' ')
-    [ -z "${CONVOY_VERIFIER_ADDR}" ] && CONVOY_VERIFIER_ADDR=$(grep -E "^export CONVOY_VERIFIER_ADDR=" "${LOCAL_ENV}" | cut -d= -f2 | tr -d ' ')
-fi
+# Addresses from the deploy record (dynamic since the fresh deployer, B2); env wins.
+REC="$(MSYS_NO_PATHCONV=1 docker run --rm -v convoy-l1-deployments:/deploy:ro --entrypoint cat ghcr.io/foundry-rs/foundry:latest /deploy/addresses.env 2>/dev/null)"
+[ -z "${REGISTRY_ADDR}" ]        && REGISTRY_ADDR=$(printf '%s\n' "$REC"        | grep -E "^export REGISTRY_ADDR="        | cut -d= -f2 | tr -d ' ')
+[ -z "${CONVOY_VERIFIER_ADDR}" ] && CONVOY_VERIFIER_ADDR=$(printf '%s\n' "$REC" | grep -E "^export CONVOY_VERIFIER_ADDR=" | cut -d= -f2 | tr -d ' ')
 [ -z "${REGISTRY_ADDR}" ]        && { echo "[register] REGISTRY_ADDR missing"; exit 1; }
 [ -z "${CONVOY_VERIFIER_ADDR}" ] && { echo "[register] CONVOY_VERIFIER_ADDR missing"; exit 1; }
 

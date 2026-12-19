@@ -55,10 +55,11 @@ services:
     image: convoy-prover-api:latest
     container_name: convoy-submitter-alpha
     profiles: ["tls"]
-    entrypoint: ["/bin/sh","-c","export PRIVATE_KEY=\"$$(cat /key/evm_pk)\"; exec python3 /submit_receiver.py"]
+    entrypoint: ["/bin/sh","-c","until [ -f /deploy/addresses.env ]; do sleep 1; done; . /deploy/addresses.env; export PRIVATE_KEY=\"$$(cat /key/evm_pk)\"; exec python3 /submit_receiver.py"]
     volumes:
       - ./PROOF/poc1/submitter/submit_receiver.py:/submit_receiver.py:ro
       - ./PROOF/poc1/submitter/report.sh:/report.sh:ro
+      - convoy-l1-deployments:/deploy:ro
       - ship-f-key:/key:ro            # alpha relay EVM key, sealed on the ship
       - submissions-alpha:/submissions
     environment:
@@ -78,10 +79,11 @@ services:
     image: convoy-prover-api:latest
     container_name: convoy-submitter-bravo
     profiles: ["tls"]
-    entrypoint: ["/bin/sh","-c","export PRIVATE_KEY=\"$$(cat /key/evm_pk)\"; exec python3 /submit_receiver.py"]
+    entrypoint: ["/bin/sh","-c","until [ -f /deploy/addresses.env ]; do sleep 1; done; . /deploy/addresses.env; export PRIVATE_KEY=\"$$(cat /key/evm_pk)\"; exec python3 /submit_receiver.py"]
     volumes:
       - ./PROOF/poc1/submitter/submit_receiver.py:/submit_receiver.py:ro
       - ./PROOF/poc1/submitter/report.sh:/report.sh:ro
+      - convoy-l1-deployments:/deploy:ro
       - ship-b-key:/key:ro            # bravo relay EVM key, sealed on the ship
       - submissions-bravo:/submissions
     environment:
@@ -103,3 +105,4 @@ volumes:
   convoy-tls-shipb: { external: true, name: convoy-tls-shipb }
   submissions-alpha: { name: convoy-submissions-alpha }
   submissions-bravo: { name: convoy-submissions-bravo }
+  convoy-l1-deployments: { external: true, name: convoy-l1-deployments }

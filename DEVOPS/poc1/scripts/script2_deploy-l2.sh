@@ -34,10 +34,10 @@ ACCOUNT_ADDR="0x055be462e718c4166d656d11f89e341115b8bc82389c3762a10eade04fcb225d
 mkdir -p "${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l2"
 
 # ── L1 Registry address = convoy_protocol constructor arg (open_mission sender)
-LOCAL_ENV="${REPO_ROOT}/LAYER1/poc1/deployments/local.env"
-L1_COMMANDER=""
-[ -f "${LOCAL_ENV}" ] && L1_COMMANDER=$(grep -E "^export REGISTRY_ADDR=" "${LOCAL_ENV}" | cut -d= -f2 | tr -d ' ')
-[ -n "${L1_COMMANDER}" ] || { echo "[deploy-l2] REGISTRY_ADDR not in LAYER1/poc1/deployments/local.env"; exit 1; }
+# L1 Registry address from the deploy record (dynamic since the fresh deployer, B2)
+eval "$(MSYS_NO_PATHCONV=1 docker run --rm -v convoy-l1-deployments:/deploy:ro --entrypoint cat ghcr.io/foundry-rs/foundry:latest /deploy/addresses.env 2>/dev/null)"
+L1_COMMANDER="${REGISTRY_ADDR}"
+[ -n "${L1_COMMANDER}" ] || { echo "[deploy-l2] REGISTRY_ADDR not in deploy record (convoy-l1-deployments)"; exit 1; }
 
 echo "[deploy-l2] bringing up the factory L2 provisioner (${ACTOR})..."
 docker compose --project-directory . -f "${DEVOPS_COMPOSE}" \

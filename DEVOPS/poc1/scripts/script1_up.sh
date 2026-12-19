@@ -96,6 +96,7 @@ ensure_node_key convoy-ship-f-node "0x2ba0265b8f32b99779b2a54b594bc18dc2d8891f59
 
 echo "  [1/4] L1 chain — 6 Besu QBFT validators (ships A–F)"
 echo "═══════════════════════════════════════════════════════════════"
+docker volume create convoy-l1-deployments >/dev/null   # shared L1 deploy record — must exist before any compose that declares it external
 docker compose --project-directory . -f LAYER1/poc1/docker-compose.l1.yml up -d 2>&1 | tail -3
 wait_besu
 
@@ -143,7 +144,12 @@ copy_ship_key() {   # $1 src vol  $2 src file  $3 dst vol  $4 dst file  (key sta
         -c "[ -s /dst/$4 ] || cp /src/$2 /dst/$4"
 }
 
-ensure_ship_key "${OWNER_KEYVOL}" "${DEPLOYER_PK:-0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80}"
+# B2: the L1 contract deployer is now a FRESH SECRET key, minted in-container
+# (host/repo never see it) — not the well-known anvil[0]. Its address is
+# unpredictable, so Registry/Verifier/CommandLog + the GPS suite land at DYNAMIC
+# addresses, carried entirely by the deploy record. Funded below (gas is free but
+# forge broadcast wants a funded sender); stays nonce-0 until deploy-l1.
+DEPLOYER_ADDR=$(mint_ship_key "${OWNER_KEYVOL}")
 
 # Genesis faucet (anvil[1], 0x7099… — pre-funded in genesis.json). Funds the fresh
 # mission signers so the OWNER (anvil[0]) sends NOTHING before deploy-l1: its nonce
@@ -166,7 +172,8 @@ BRAVO_RELAY_ADDR=$(mint_ship_key "convoy-ship-b-key" "evm_pk")
 copy_ship_key "convoy-ship-b-key" "evm_pk" "convoy-relay-bravo-key" "pk"
 # commander (ship D): signs Registry.deploy + mission orders (script4) + the advance finale
 COMMANDER_ADDR=$(mint_ship_key "convoy-ship-d-key")
-export ALPHA_RELAY_ADDR BRAVO_RELAY_ADDR COMMANDER_ADDR
+MISSION_OWNER_ADDR=$(mint_ship_key "convoy-owner-key")
+export ALPHA_RELAY_ADDR BRAVO_RELAY_ADDR COMMANDER_ADDR MISSION_OWNER_ADDR
 echo "  minted fresh mission keys (host never saw them):"
 echo "    alpha relay=${ALPHA_RELAY_ADDR}  bravo relay=${BRAVO_RELAY_ADDR}  commander=${COMMANDER_ADDR}"
 
@@ -189,6 +196,8 @@ fund_addr() {   # $1 = recipient 0x…   $2 = label
 fund_addr "${ALPHA_RELAY_ADDR}" "alpha relay"
 fund_addr "${BRAVO_RELAY_ADDR}" "bravo relay"
 fund_addr "${COMMANDER_ADDR}"  "commander"
+fund_addr "${MISSION_OWNER_ADDR}" "mission owner"
+fund_addr "${DEPLOYER_ADDR}" "L1 deployer"
 
 core_has_code() {
     local a="${1:-}"; [ -z "$a" ] && return 1
@@ -258,8 +267,10 @@ for i in $(seq 1 60); do
 done
 ${tunnel_ready} || { echo "  ✗ mTLS tunnel not ready after 120s"; exit 1; }
 
-# bring up the standing L1-factory actor — deploy + owner config both exec here
 docker compose --project-directory . -f DEVOPS/poc1/docker-compose.devops.yml --profile deploy up -d deploy-l1 >/dev/null
+# The deploy record lands in the root-owned convoy-l1-deployments volume, but the
+# foundry image runs deploy-l1.sh as a non-root user → make /deploy writable to it.
+MSYS_NO_PATHCONV=1 docker exec -u 0 convoy-deploy-l1 chmod 0777 /deploy 2>/dev/null || true
 if ${already_deployed}; then
     echo "  L1 contracts already deployed at the local.env addresses — skipping."
     echo "    Registry:         ${REGISTRY_ADDR}"
@@ -275,9 +286,16 @@ else
         -e STARKNET_CORE_ADDR_ALPHA="${STARKNET_CORE_ADDR_ALPHA}" \
         -e STARKNET_CORE_ADDR_BRAVO="${STARKNET_CORE_ADDR_BRAVO}" \
         -e CONVOY_SPEED="100" \
+        -e MISSION_OWNER_ADDR="${MISSION_OWNER_ADDR}" \
         convoy-deploy-l1 sh /node/deploy-l1.sh 2>&1 \
-        | grep -E "deployed at|deploy-l1\]" | head -10
+        | grep -E "deployed at|deploy-l1\]" | head -20
 fi
+
+# B2: the deployer is fresh → Registry/Verifier/CommandLog are at DYNAMIC addresses.
+# Load the real ones from the deploy record (written by deploy-l1.sh) so the GPS
+# wiring + ownership handoff below target the contracts that actually exist, not
+# the stale local.env literals.
+eval "$(MSYS_NO_PATHCONV=1 docker run --rm -v convoy-l1-deployments:/deploy:ro --entrypoint cat "${FOUNDRY_IMG}" /deploy/addresses.env)"
 
 # ── [2b] StarkWare 2023_9 GPS verifier suite + wire the convoy Verifier to it ──
 echo "  [2b] StarkWare 2023_9 GPS verifier suite (byte-identical mainnet bytecode)"
@@ -296,6 +314,36 @@ MSYS_NO_PATHCONV=1 docker run --rm --network convoy-l1 -v "${OWNER_KEYVOL}:/key"
     send "${CONVOY_VERIFIER_ADDR}" "setStarkVerifier(address)" "${GPS_ADDR}" \
     --rpc-url http://convoy-tls-devops:18545 \
     --legacy --gas-price 0 >/dev/null 2>&1 && echo "  ✓ starkVerifier wired"
+
+# ── Fold the GPS verifier-suite addresses into the deploy record so the provers +
+#    ship-side submitters read them dynamically. Needed once the L1 deployer goes
+#    fresh (Step B): the GPS addresses stop being canonical and the baked compose
+#    env would be wrong. Appended here because the suite is deployed in [2b], after
+#    deploy-l1.sh wrote the first half of the record.
+MSYS_NO_PATHCONV=1 docker exec -i convoy-deploy-l1 sh -c 'cat >> /deploy/addresses.env' <<EOF
+export GPS_STATEMENT_VERIFIER_ADDR=$(grep '^GPS_STATEMENT_VERIFIER_ADDR=' "${STARK_ENV}" | cut -d= -f2)
+export MERKLE_STATEMENT_CONTRACT_ADDR=$(grep '^MERKLE_STATEMENT_CONTRACT_ADDR=' "${STARK_ENV}" | cut -d= -f2)
+export FRI_STATEMENT_CONTRACT_ADDR=$(grep '^FRI_STATEMENT_CONTRACT_ADDR=' "${STARK_ENV}" | cut -d= -f2)
+export MEMORY_PAGE_FACT_REGISTRY_ADDR=$(grep '^MEMORY_PAGE_FACT_REGISTRY_ADDR=' "${STARK_ENV}" | cut -d= -f2)
+EOF
+echo "  ✓ GPS suite addresses folded into deploy record"
+
+# ── Hand L1 contract ownership to the fresh secret mission owner. Runs AFTER the
+#    GPS deploy so the deployer's nonce through GPS stays canonical; the deployer
+#    now owns nothing it controls. set-mission-config (step 4) signs as this owner.
+echo "  handing L1 ownership → mission owner ${MISSION_OWNER_ADDR}"
+MSYS_NO_PATHCONV=1 docker run --rm --network convoy-l1 -v "${OWNER_KEYVOL}:/key" --entrypoint sh "${FOUNDRY_IMG}" \
+    -c 'PK=$(cat /key/pk); exec cast "$@" --private-key "$PK"' sh \
+    send "${REGISTRY_ADDR}" "transferOwnership(address)" "${MISSION_OWNER_ADDR}" \
+    --rpc-url http://convoy-tls-devops:18545 \
+    --legacy --gas-price 0 >/dev/null 2>&1 && echo "  ✓ Registry owner → mission owner"
+MSYS_NO_PATHCONV=1 docker run --rm --network convoy-l1 -v "${OWNER_KEYVOL}:/key" --entrypoint sh "${FOUNDRY_IMG}" \
+    -c 'PK=$(cat /key/pk); exec cast "$@" --private-key "$PK"' sh \
+    send "${CONVOY_VERIFIER_ADDR}" "transferOwnership(address)" "${MISSION_OWNER_ADDR}" \
+    --rpc-url http://convoy-tls-devops:18545 \
+    --legacy --gas-price 0 >/dev/null 2>&1 && echo "  ✓ Verifier owner → mission owner"
+
+echo 
 
 echo 
 echo "═══════════════════════════════════════════════════════════════"

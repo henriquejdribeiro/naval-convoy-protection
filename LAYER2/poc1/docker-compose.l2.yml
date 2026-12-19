@@ -190,11 +190,12 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - 'export PRIVATE_KEY="$$(cat /key/pk)"; sh /app/watch-prove.sh & exec /app/entrypoint.sh'
+      - 'until [ -f /deploy/addresses.env ]; do sleep 1; done; . /deploy/addresses.env; export PRIVATE_KEY="$$(cat /key/pk)"; sh /app/watch-prove.sh & exec /app/entrypoint.sh'
     volumes:
       - prover-alpha-output:/proofs
       - relay-alpha-key:/key
       - ./PROOF/poc1/node/watch-prove.sh:/app/watch-prove.sh:ro
+      - convoy-l1-deployments:/deploy:ro
       - ./PROOF/poc1/node/prove_now.sh:/app/prove_now.sh:ro
       - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
     environment:
@@ -398,11 +399,12 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - 'export PRIVATE_KEY="$$(cat /key/pk)"; sh /app/watch-prove.sh & exec /app/entrypoint.sh'
+      - 'until [ -f /deploy/addresses.env ]; do sleep 1; done; . /deploy/addresses.env; export PRIVATE_KEY="$$(cat /key/pk)"; sh /app/watch-prove.sh & exec /app/entrypoint.sh'
     volumes:
       - prover-bravo-output:/proofs
       - relay-bravo-key:/key
       - ./PROOF/poc1/node/watch-prove.sh:/app/watch-prove.sh:ro
+      - convoy-l1-deployments:/deploy:ro
       - ./PROOF/poc1/node/prove_now.sh:/app/prove_now.sh:ro
       - ./SIMULATOR/poc1/demo/.tmp-l2:/l2meta:ro
     environment:
