@@ -97,7 +97,7 @@ services:
       - --rpc-http-host=0.0.0.0
       - --rpc-http-api=ETH,NET,WEB3,QBFT,DEBUG,TXPOOL,ADMIN
       - --rpc-http-cors-origins=*
-      - --bootnodes=enode://2cae8e32243ae9742cc19486f2f3dce76c119ec6132743eee24f615711918261eaf3a460259d7faa7341f81233ea6056c0ad1e5dad2cef8fd68e0baa50abd0c3@172.28.0.11:30303
+      - --bootnodes=${L1_BOOTNODE_ENODE}
     networks:
       convoy-l1:
         ipv4_address: 172.28.0.12
@@ -123,7 +123,7 @@ services:
       - --rpc-http-host=0.0.0.0
       - --rpc-http-api=ETH,NET,WEB3,QBFT,DEBUG,TXPOOL,ADMIN
       - --rpc-http-cors-origins=*
-      - --bootnodes=enode://2cae8e32243ae9742cc19486f2f3dce76c119ec6132743eee24f615711918261eaf3a460259d7faa7341f81233ea6056c0ad1e5dad2cef8fd68e0baa50abd0c3@172.28.0.11:30303
+      - --bootnodes=${L1_BOOTNODE_ENODE}
     networks:
       convoy-l1:
         ipv4_address: 172.28.0.13
@@ -150,7 +150,7 @@ services:
       - --rpc-http-host=0.0.0.0
       - --rpc-http-api=ETH,NET,WEB3,QBFT,DEBUG,TXPOOL,ADMIN
       - --rpc-http-cors-origins=*
-      - --bootnodes=enode://2cae8e32243ae9742cc19486f2f3dce76c119ec6132743eee24f615711918261eaf3a460259d7faa7341f81233ea6056c0ad1e5dad2cef8fd68e0baa50abd0c3@172.28.0.11:30303
+      - --bootnodes=${L1_BOOTNODE_ENODE}
     networks:
       convoy-l1:
         ipv4_address: 172.28.0.14
@@ -176,7 +176,7 @@ services:
       - --rpc-http-host=0.0.0.0
       - --rpc-http-api=ETH,NET,WEB3,QBFT,DEBUG,TXPOOL,ADMIN
       - --rpc-http-cors-origins=*
-      - --bootnodes=enode://2cae8e32243ae9742cc19486f2f3dce76c119ec6132743eee24f615711918261eaf3a460259d7faa7341f81233ea6056c0ad1e5dad2cef8fd68e0baa50abd0c3@172.28.0.11:30303
+      - --bootnodes=${L1_BOOTNODE_ENODE}
     networks:
       convoy-l1:
         ipv4_address: 172.28.0.15
@@ -203,7 +203,7 @@ services:
       - --rpc-http-host=0.0.0.0
       - --rpc-http-api=ETH,NET,WEB3,QBFT,DEBUG,TXPOOL,ADMIN
       - --rpc-http-cors-origins=*
-      - --bootnodes=enode://2cae8e32243ae9742cc19486f2f3dce76c119ec6132743eee24f615711918261eaf3a460259d7faa7341f81233ea6056c0ad1e5dad2cef8fd68e0baa50abd0c3@172.28.0.11:30303
+      - --bootnodes=${L1_BOOTNODE_ENODE}
     networks:
       convoy-l1:
         ipv4_address: 172.28.0.16

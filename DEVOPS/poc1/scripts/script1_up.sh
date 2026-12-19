@@ -76,35 +76,58 @@ wait_besu() {
     printf " ✓\n"
 }
 
-# ── Besu node-identity keys → per-ship volumes (QBFT validators) ──────────────
-# Each ship reads /nodekey/key.priv at boot, so seed the volumes BEFORE the L1
-# stack starts. Values piped via stdin (never on the host CLI / never in ps);
-# idempotent. These addresses are fixed in genesis.json — the values must match
-# EXACTLY or QBFT won't form consensus.
+# ── QBFT consensus identity + live genesis (Phase 2 + Phase 3) ────────────────
+# No hardcoded anything: 6 FRESH validator node keys are minted each run by
+# besu's own tool, which also emits a genesis whose extraData lists their 6
+# addresses (QBFT won't form otherwise). One key per ship; ship-a's enode is the
+# bootnode (injected via ${L1_BOOTNODE_ENODE} in l1.yml). A fresh SECRET funder
+# then replaces the genesis alloc with ONLY itself + system contracts. All of
+# this must happen BEFORE the ships' genesis block is created. Scratch under
+# .tmp-l1 (wiped by teardown → regenerated every run).
 NODE_IMG="ghcr.io/foundry-rs/foundry:latest"
-ensure_node_key() {   # $1 = volume   $2 = node private key (0x + 64 hex, no newline)
-    MSYS_NO_PATHCONV=1 docker run --rm -v "$1:/nodekey" --entrypoint sh "${NODE_IMG}" -c 'test -s /nodekey/key.priv' 2>/dev/null && return 0
-    printf "%s" "$2" | MSYS_NO_PATHCONV=1 docker run --rm -i --user 0:0 -v "$1:/nodekey" --entrypoint sh "${NODE_IMG}" -c 'cat > /nodekey/key.priv'
-    echo "  seeded node key -> $1"
-}
-ensure_node_key convoy-ship-a-node "0xa7ee3c7df230a53396aac1c057c06a0adf53369f4eb76f7c5f7126abd066f1b1"
-ensure_node_key convoy-ship-b-node "0x1cd7f0bbae7bd4acbd8df70d1927f30a3fceca1ad5c48ac72cbb215604b80002"
-ensure_node_key convoy-ship-c-node "0xd3446ccdd6a4327dc4641e3447afa5d2237d342a7a7a9f6b3df2103b2e48b672"
-ensure_node_key convoy-ship-d-node "0x3a18aac2f7ad9bb1d800331fcfa164ae152732dd26885226de635fcf480fd5db"
-ensure_node_key convoy-ship-e-node "0xf422d1787a6821de53a5d26e697dbd1b823a82a61e97646feedaf70d504bc536"
-ensure_node_key convoy-ship-f-node "0x2ba0265b8f32b99779b2a54b594bc18dc2d8891f59ebecf43c5e2728e5cb34b0"
+BESU_IMG="hyperledger/besu:26.7.1"
 
-# ── Phase 2: fresh SECRET genesis funder (not the well-known anvil[1]). Minted
-#    in-container (host/repo never see it) and pre-funded in a TEMPLATED live
-#    genesis — the committed genesis.json is now a template; the live one is
-#    generated to scratch with ONLY this funder + system contracts (no known-key
-#    EOA allocs). Must exist before the ships' genesis block is created. Every
-#    other actor is funded FROM this funder at runtime (fund_addr below).
+# fresh SECRET genesis funder (not the well-known anvil[1])
 FAUCET_KEYVOL="convoy-faucet-key"
 FAUCET_ADDR=$(MSYS_NO_PATHCONV=1 docker run --rm --user 0:0 -v "${FAUCET_KEYVOL}:/key" --entrypoint sh "${NODE_IMG}" \
   -c '[ -s /key/pk ] || cast wallet new --json 2>/dev/null | grep -oE "private_key...0x[0-9a-fA-F]{64}" | grep -oE "0x[0-9a-fA-F]{64}" | head -n1 > /key/pk; cast wallet address --private-key "$(cat /key/pk)"' | tr -d '[:space:]')
+
+# fresh validator keys + genesis (extraData) via besu's operator tool.
+# Output → a NAMED VOLUME (not a host bind mount): the Docker Desktop host-mount
+# cache lags on a delete-then-recreate of the same path and trips besu's
+# "--to must not exist" check. The volume is recreated fresh each run, so --to
+# (/work/qbft) is always genuinely absent. Keys + genesis are read back out via
+# throwaway containers.
+# unique volume per run: docker volume create is a NO-OP on an existing volume,
+# so reusing a name can leave a stale /work/qbft that trips besu's "--to must
+# not exist" check. A fresh unique name can never collide; sweep old ones too.
+for v in $(docker volume ls -q --filter name=convoy-qbft-out); do docker volume rm "$v" >/dev/null 2>&1 || true; done
+QBFT_VOL="convoy-qbft-out-$(date +%s%N)"
+docker volume create "${QBFT_VOL}" >/dev/null
+# Run besu via `sh -c`, NOT the image's default entrypoint: the besu docker
+# entrypoint wrapper pre-creates the --to directory, so generate-blockchain-config
+# then sees it existing → "Output directory already exists". Bypassing the wrapper
+# lets besu create --to itself.
+MSYS_NO_PATHCONV=1 docker run --rm --user 0:0 --entrypoint sh \
+  -v "${REPO_ROOT}/LAYER1/poc1/besu-l1/qbftConfigFile.json:/qbft/qbftConfigFile.json:ro" \
+  -v "${QBFT_VOL}:/work" "${BESU_IMG}" \
+  -c 'besu operator generate-blockchain-config --config-file=/qbft/qbftConfigFile.json --to=/work/qbft' >/dev/null
+# one fresh key per ship (sorted validator-address order = stable a..f); ship-a = bootnode
+ADDRS=$(MSYS_NO_PATHCONV=1 docker run --rm -v "${QBFT_VOL}:/work" --entrypoint sh "${NODE_IMG}" -c 'ls /work/qbft/keys' | tr -d '\r' | sort)
+i=0; BOOTNODE_PUBKEY=""
+for addr in ${ADDRS}; do
+    ship=$(echo "a b c d e f" | cut -d' ' -f$((i+1)))
+    MSYS_NO_PATHCONV=1 docker run --rm --user 0:0 -v "${QBFT_VOL}:/work" -v "convoy-ship-${ship}-node:/nodekey" --entrypoint sh "${NODE_IMG}" -c "cat /work/qbft/keys/${addr}/key.priv > /nodekey/key.priv"
+    [ "${ship}" = "a" ] && BOOTNODE_PUBKEY=$(MSYS_NO_PATHCONV=1 docker run --rm -v "${QBFT_VOL}:/work" --entrypoint sh "${NODE_IMG}" -c "cat /work/qbft/keys/${addr}/key.pub" | tr -d '[:space:]')
+    i=$((i+1))
+done
+export L1_BOOTNODE_ENODE="enode://$(printf '%s' "${BOOTNODE_PUBKEY}" | sed 's/^0x//')@172.28.0.11:30303"
+echo "  seeded 6 fresh QBFT validator keys; bootnode ship-a enode exported"
+
+# live genesis = besu operator's (fresh extraData) with alloc stripped to funder-only
 mkdir -p "${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l1"
-python3 - "$FAUCET_ADDR" "${REPO_ROOT}/LAYER1/poc1/besu-l1/networkFiles/genesis.json" "${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l1/genesis.json" <<'PY'
+MSYS_NO_PATHCONV=1 docker run --rm -v "${QBFT_VOL}:/work" --entrypoint sh "${NODE_IMG}" -c 'cat /work/qbft/genesis.json' > "${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l1/genesis.operator.json"
+python3 - "$FAUCET_ADDR" "${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l1/genesis.operator.json" "${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l1/genesis.json" <<'PY'
 import json, sys
 funder, tmpl, out = sys.argv[1], sys.argv[2], sys.argv[3]
 g = json.load(open(tmpl))
@@ -112,7 +135,7 @@ g["alloc"] = {k: v for k, v in g["alloc"].items() if "code" in v}   # keep syste
 g["alloc"][funder] = {"balance": "1000000000000000000000000"}
 json.dump(g, open(out, "w"), indent=2)
 PY
-echo "  minted fresh secret genesis funder ${FAUCET_ADDR}; live genesis templated (scratch, funder-only alloc)"
+echo "  minted fresh secret genesis funder ${FAUCET_ADDR}; live genesis (fresh validators + funder-only alloc)"
 
 echo "  [1/4] L1 chain — 6 Besu QBFT validators (ships A–F)"
 echo "═══════════════════════════════════════════════════════════════"
