@@ -223,6 +223,7 @@ services:
     volumes:
       - ./LAYER1/poc1/node:/node:ro
       - deployer-alpha-key:/key
+      - convoy-l2-deployments:/l2deploy:ro
     networks:
       - convoy-l1
 
@@ -235,6 +236,7 @@ services:
     volumes:
       - ./LAYER1/poc1/node:/node:ro
       - deployer-bravo-key:/key
+      - convoy-l2-deployments:/l2deploy:ro
     networks:
       - convoy-l1
 
@@ -271,6 +273,9 @@ volumes:
   convoy-l1-deployments:
     external: true
     name: convoy-l1-deployments
+  convoy-l2-deployments:
+    external: true
+    name: convoy-l2-deployments
 
 networks:
   convoy-l1:

@@ -147,6 +147,7 @@ services:
       - ./DEVOPS/poc1/node:/node:ro
       - ./LAYER2/poc1/contracts_cairo/convoy_protocol/target:/target:ro
       - convoy-deployer-protocol-key:/key
+      - convoy-l2-deployments:/l2deploy:ro
     networks: [convoy-l1]
     restart: unless-stopped
 
@@ -173,5 +174,6 @@ volumes:
     convoy-owner-key: { external: true, name: convoy-owner-key }
     convoy-deployer-protocol-key: { name: convoy-deployer-protocol-key }
     convoy-l1-deployments: { external: true, name: convoy-l1-deployments }
+    convoy-l2-deployments: { external: true, name: convoy-l2-deployments }
 networks:
     convoy-l1: { external: true }

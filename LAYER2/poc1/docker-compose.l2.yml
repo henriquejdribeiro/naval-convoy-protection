@@ -466,6 +466,8 @@ services:
     image: ghcr.io/henriquejdribeiro/convoy-madara:v0.9.1-seed
     container_name: convoy-madara-alpha-seed
     profiles: ["seed"]
+    environment:
+      MADARA_DEVNET_SEED: "${MADARA_DEVNET_SEED:-}"
     depends_on:
       ship-a: { condition: service_healthy }
     volumes:
@@ -533,6 +535,8 @@ services:
     image: ghcr.io/henriquejdribeiro/convoy-madara:v0.9.1-seed
     container_name: convoy-madara-bravo-seed
     profiles: ["seed"]
+    environment:
+      MADARA_DEVNET_SEED: "${MADARA_DEVNET_SEED:-}"
     depends_on:
       ship-a: { condition: service_healthy }
     volumes:

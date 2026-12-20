@@ -140,6 +140,7 @@ echo "  minted fresh secret genesis funder ${FAUCET_ADDR}; live genesis (fresh v
 echo "  [1/4] L1 chain — 6 Besu QBFT validators (ships A–F)"
 echo "═══════════════════════════════════════════════════════════════"
 docker volume create convoy-l1-deployments >/dev/null   # shared L1 deploy record — must exist before any compose that declares it external
+docker volume create convoy-l2-deployments >/dev/null   # shared L2 deploy record (fresh devnet deployer #1) — Phase 4 Stage 2
 docker compose --project-directory . -f LAYER1/poc1/docker-compose.l1.yml up -d 2>&1 | tail -3
 wait_besu
 
@@ -400,9 +401,27 @@ seed_sequencer() {   # $1 = alpha | bravo
         sleep 1
     done
     sleep 4
+    # Phase 4 Stage 2: capture the fresh devnet deployer (#1) addr+key from this
+    # seed's startup print → shared L2 record (same value on both swarms).
+    local blk a1 pk1
+    blk=$(docker logs "convoy-madara-${s}-seed" 2>&1 | grep -A1 '(#1) Address:')
+    a1=$(printf '%s\n' "$blk" | grep -oE '0x[0-9a-fA-F]+' | sed -n 1p)
+    pk1=$(printf '%s\n' "$blk" | grep -oE '0x[0-9a-fA-F]+' | sed -n 2p)
+    if [ -n "$a1" ] && [ -n "$pk1" ]; then
+        printf 'export L2_DEPLOYER_ADDR=%s\nexport L2_DEPLOYER_PK=%s\n' "$a1" "$pk1" | \
+          MSYS_NO_PATHCONV=1 docker run --rm -i --user 0:0 -v convoy-l2-deployments:/l2deploy --entrypoint sh "${NODE_IMG}" -c 'cat > /l2deploy/deployer.env'
+        echo "  ${s} devnet deployer #1 → L2 record (${a1})"
+    else
+        echo "  WARNING: could not capture devnet #1 from ${s} seed log"
+    fi
     docker compose --project-directory . -f LAYER1/poc1/docker-compose.l1.yml -f LAYER2/poc1/docker-compose.l2.yml --profile seed rm -sf "madara-${s}-seed"
     echo "  ${s} genesis seeded ✓"
 }
+# Phase 4 Stage 2: fresh per-run Madara devnet seed → unique L2 deployer (#1).
+# One seed shared by BOTH swarms → identical #1 addr+key (single-deployer model).
+# 248-bit random, safely < STARK prime; seed one-shots read it via compose env.
+export MADARA_DEVNET_SEED="0x$(openssl rand -hex 31)"
+echo "  minted fresh per-run Madara devnet seed (L2 deployer #1 unique this run)"
 seed_sequencer alpha
 seed_sequencer bravo
 

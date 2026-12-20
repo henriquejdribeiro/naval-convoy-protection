@@ -26,8 +26,11 @@ set -eu
 : "${STARKNET_RPC:?need STARKNET_RPC}"
 : "${DRONE_ADDRS:?need DRONE_ADDRS}"
 
-ACCOUNT_ADDR="0x055be462e718c4166d656d11f89e341115b8bc82389c3762a10eade04fcb225d"
-ACCOUNT_PK="0x077e56c6dc32d40a67f6f7e6625c8dc5e570abe49c0a24e9202e4ae906abcc07"
+# Phase 4 Stage 2: swarm deployer = fresh per-run Madara devnet #1 (L2 record).
+until [ -f /l2deploy/deployer.env ]; do sleep 1; done
+. /l2deploy/deployer.env
+ACCOUNT_ADDR="${L2_DEPLOYER_ADDR}"
+ACCOUNT_PK="${L2_DEPLOYER_PK}"
 OZ_ACCOUNT_CLASS_HASH="0xe2eb8f5672af4e6a4e8a8f1b44989685e668489b0a25437733756c5a34a1d6"
 KEYSTORE_PWD="convoy"
 # Madara devnet pre-deployed fee tokens (deterministic addresses).

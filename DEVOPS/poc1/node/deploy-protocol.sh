@@ -26,8 +26,13 @@ set -eu
 # ── Factory deployer identity = Madara devnet genesis account #1 ─────────────
 # Public, well-known devnet key. Imported into the factory's OWN key volume on
 # first use (idempotent); the host never sees it.
-ACCOUNT_ADDR="0x055be462e718c4166d656d11f89e341115b8bc82389c3762a10eade04fcb225d"
-ACCOUNT_PK="0x077e56c6dc32d40a67f6f7e6625c8dc5e570abe49c0a24e9202e4ae906abcc07"
+# Phase 4 Stage 2: deployer = the fresh per-run Madara devnet #1, captured at
+# seed time into the shared L2 record (no well-known key). Class hash is
+# seed-independent (only the pubkey→address changes).
+until [ -f /l2deploy/deployer.env ]; do sleep 1; done
+. /l2deploy/deployer.env
+ACCOUNT_ADDR="${L2_DEPLOYER_ADDR}"
+ACCOUNT_PK="${L2_DEPLOYER_PK}"
 ACCOUNT_CLASS="0xe2eb8f5672af4e6a4e8a8f1b44989685e668489b0a25437733756c5a34a1d6"
 
 SIERRA="/target/dev/convoy_protocol_ConvoyProtocol.contract_class.json"
