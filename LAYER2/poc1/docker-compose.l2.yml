@@ -50,7 +50,7 @@
 # L1 RPC node". This is the idiomatic Madara way to run a drone client.
 
 x-madara-fullnode-alpha-template: &madara-fullnode-alpha-template
-  image: ghcr.io/madara-alliance/madara:v0.9.1
+  image: ghcr.io/henriquejdribeiro/convoy-madara:v0.9.1-seed
   profiles: ["l2", "proving", "proving-direct"]
   depends_on:
     madara-alpha:
@@ -66,7 +66,7 @@ x-madara-fullnode-alpha-template: &madara-fullnode-alpha-template
     start_period: 60s
 
 x-madara-fullnode-bravo-template: &madara-fullnode-bravo-template
-  image: ghcr.io/madara-alliance/madara:v0.9.1
+  image: ghcr.io/henriquejdribeiro/convoy-madara:v0.9.1-seed
   profiles: ["l2", "proving", "proving-direct"]
   depends_on:
     madara-bravo:
@@ -463,7 +463,7 @@ services:
   # BEFORE madara-alpha, because --sequencer runs L1 sync but does NOT create
   # the devnet genesis; --devnet does. Shares madara-alpha-data.
   madara-alpha-seed:
-    image: ghcr.io/madara-alliance/madara:v0.9.1
+    image: ghcr.io/henriquejdribeiro/convoy-madara:v0.9.1-seed
     container_name: convoy-madara-alpha-seed
     profiles: ["seed"]
     depends_on:
@@ -483,7 +483,7 @@ services:
     # (the OLD 2.x API). v0.10.1+ migrated to cairo-lang 1.0.0-alpha (the
     # rebranded next-gen Sierra compiler), which is incompatible with the
     # CASM format scarb 2.x produces. See PROOF/cairo-builder/Dockerfile.
-    image: ghcr.io/madara-alliance/madara:v0.9.1
+    image: ghcr.io/henriquejdribeiro/convoy-madara:v0.9.1-seed
     container_name: convoy-madara-alpha
     profiles: ["l2", "proving", "proving-direct"]
     depends_on:
@@ -530,7 +530,7 @@ services:
 
   # ─── Bravo sequencer ───────────────────────────────────────────────
   madara-bravo-seed:
-    image: ghcr.io/madara-alliance/madara:v0.9.1
+    image: ghcr.io/henriquejdribeiro/convoy-madara:v0.9.1-seed
     container_name: convoy-madara-bravo-seed
     profiles: ["seed"]
     depends_on:
@@ -550,7 +550,7 @@ services:
     # (the OLD 2.x API). v0.10.1+ migrated to cairo-lang 1.0.0-alpha (the
     # rebranded next-gen Sierra compiler), which is incompatible with the
     # CASM format scarb 2.x produces. See LAYER2/cairo-builder/Dockerfile.
-    image: ghcr.io/madara-alliance/madara:v0.9.1
+    image: ghcr.io/henriquejdribeiro/convoy-madara:v0.9.1-seed
     container_name: convoy-madara-bravo
     profiles: ["l2", "proving", "proving-direct"]
     depends_on:

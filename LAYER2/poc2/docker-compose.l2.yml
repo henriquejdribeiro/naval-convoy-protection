@@ -77,7 +77,7 @@ services:
 
   # ── Madara sequencer = the swarm's L2 chain ──
   madara-roe-seed:
-    image: ghcr.io/madara-alliance/madara:v0.9.1
+    image: ghcr.io/henriquejdribeiro/convoy-madara:v0.9.1-seed
     container_name: convoy-madara-roe-seed
     profiles: ["seed"]
     depends_on:
@@ -94,7 +94,7 @@ services:
     networks: [convoy-l1]
 
   madara-roe:
-    image: ghcr.io/madara-alliance/madara:v0.9.1
+    image: ghcr.io/henriquejdribeiro/convoy-madara:v0.9.1-seed
     container_name: convoy-madara-roe
     profiles: ["l2", "proving"]
     depends_on:

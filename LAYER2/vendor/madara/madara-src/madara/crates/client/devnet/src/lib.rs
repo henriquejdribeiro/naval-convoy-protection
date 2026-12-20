@@ -157,8 +157,12 @@ impl ChainGenesisDescription {
             get_storage_var_address("Account_public_key", &[])
         }
 
-        // We may want to make this seed a cli argument in the future.
-        let seed = Felt::from_hex_unchecked("0x1278b36872363a1276387");
+        // Seed for devnet predeployed account keys. Overridable via env so each
+        // deployment gets unique account keys + addresses (no well-known key).
+        let seed = match std::env::var("MADARA_DEVNET_SEED") {
+            Ok(s) if !s.is_empty() => Felt::from_hex_unchecked(&s),
+            _ => Felt::from_hex_unchecked("0x1278b36872363a1276387"),
+        };
 
         fn rand_from_i(seed: Felt, i: u64) -> Felt {
             Poseidon::hash(&seed, &(31 ^ !i).into())
