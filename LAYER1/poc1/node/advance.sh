@@ -15,6 +15,12 @@
 # ============================================================================
 set -eu
 
+# Phase 1: load the REAL dynamic L1 addresses from the deploy record.
+# Under `docker exec` (game mode) the container env still holds the stale
+# hardcoded REGISTRY_ADDR/COMMAND_LOG_ADDR; sourcing here overrides them with
+# the actually-deployed ones (the autonomous entrypoint already sources this).
+[ -f /deploy/addresses.env ] && . /deploy/addresses.env
+
 : "${REGISTRY_ADDR:?need REGISTRY_ADDR}"
 : "${COMMAND_LOG_ADDR:?need COMMAND_LOG_ADDR}"
 : "${L1_RPC:?need L1_RPC}"
