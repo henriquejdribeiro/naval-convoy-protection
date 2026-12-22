@@ -28,7 +28,9 @@ RPC_VERSION="0.8.1"
 N_DRONES=5
 KEYSTORE_PWD="convoy"
 OZ_ACCOUNT_CLASS_HASH="0xe2eb8f5672af4e6a4e8a8f1b44989685e668489b0a25437733756c5a34a1d6"
-DEPLOYER_ADDR="0x055be462e718c4166d656d11f89e341115b8bc82389c3762a10eade04fcb225d"
+# Fresh per-run devnet deployer #1 (Phase 4) — read from the L2 deploy record for
+# the display line below; the KEY lives inside the provisioner's volume.
+DEPLOYER_ADDR=$(MSYS_NO_PATHCONV=1 docker run --rm -v convoy-l2-deployments:/l2deploy:ro --entrypoint sh ghcr.io/foundry-rs/foundry:latest -c '. /l2deploy/deployer.env 2>/dev/null; printf %s "${L2_DEPLOYER_ADDR}"' 2>/dev/null || true)
 
 deployer_actor() {
     case "$1" in

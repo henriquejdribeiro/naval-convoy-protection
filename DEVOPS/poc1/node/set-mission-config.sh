@@ -22,8 +22,8 @@
 # =============================================================================
 set -e
 
-[ -s /key/pk ] || { echo "[config] owner key volume empty — run script1 first" >&2; exit 1; }
-PK=$(cat /key/pk)
+[ -s /owner-key/pk ] || { echo "[config] owner key volume empty — run script1 first" >&2; exit 1; }
+PK=$(cat /owner-key/pk)
 : "${L1_RPC:=http://convoy-tls-devops:18545}"
 : "${REGISTRY_ADDR:?need REGISTRY_ADDR}"
 : "${VERIFIER_ADDR:?need VERIFIER_ADDR}"

@@ -41,6 +41,21 @@ SIM_DIR = os.path.dirname(WEBAPP_DIR)                         # SIMULATOR
 # the factory bring-up (script0 + teardown) runs from here.
 REPO_ROOT = os.environ.get("HOST_REPO_ROOT") or os.path.dirname(SIM_DIR)
 BRINGUP_LOCK = threading.Lock()                              # one factory bring-up at a time
+JOBS = {}                                                    # async long-action results: key -> {status, ok, code, out}
+JOBS_LOCK = threading.Lock()
+ASYNC_ACTIONS = {"finalize", "prove", "report"}             # run DETACHED (minutes) → browser polls /api/job
+
+def _run_job(key, cmd, tmo):                                 # runs a long docker exec off the HTTP thread
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=tmo)
+        res = {"status": "done", "ok": r.returncode == 0, "code": r.returncode,
+               "out": (r.stdout or "") + (r.stderr or "")}
+    except subprocess.TimeoutExpired:
+        res = {"status": "done", "ok": False, "code": -1, "out": "exec timed out"}
+    except Exception as e:  # noqa: BLE001
+        res = {"status": "done", "ok": False, "code": -1, "out": "exec error: %s" % e}
+    with JOBS_LOCK:
+        JOBS[key] = res
 
 
 # ── map a REAL running container name → (unit id, role) by naming convention ──
@@ -232,6 +247,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._scan()
             except Exception as e:  # noqa: BLE001
                 return self.send_error(500, "scan failed: %s" % e)
+        if p == "/api/job":
+            from urllib.parse import urlparse, parse_qs
+            key = (parse_qs(urlparse(self.path).query).get("key") or [""])[0]
+            with JOBS_LOCK:
+                j = JOBS.get(key)
+            return self._send_json(j or {"status": "unknown"})
         return super().do_GET()
 
     # ── tear the convoy down (DEVOPS/teardown.sh all), streamed SSE ──────────
@@ -498,6 +519,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 or any(not ARG_RE.match(str(a)) for a in args)):
             return self.send_error(400, "bad args")
         cmd = ["docker", "exec", node, "sh", script] + [str(a) for a in args]
+        if action in ASYNC_ACTIONS:                          # long action → detach, don't hold this HTTP thread
+            key = "%s:%s" % (action, node)
+            with JOBS_LOCK:
+                cur = JOBS.get(key)
+                if not cur or cur.get("status") == "done":
+                    JOBS[key] = {"status": "running", "ok": None, "code": None, "out": ""}
+                    threading.Thread(target=_run_job, args=(key, cmd, tmo), daemon=True).start()
+            return self._send_json({"ok": True, "async": True, "job": key, "out": "started"})
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=tmo)
         except subprocess.TimeoutExpired:

@@ -81,7 +81,6 @@ contract DeployL1 is Script {
         );
         console2.log("CommandLog       deployed at:", address(commandLog));
 
-        // 5. Wire Verifier into Registry so it can call setMissionSafe.
         registry.setVerifier(address(verifier));
         console2.log("Registry.verifier set to Verifier address");
 

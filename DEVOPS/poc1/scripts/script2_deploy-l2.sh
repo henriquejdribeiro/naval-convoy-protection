@@ -27,9 +27,10 @@ RPC_VERSION="0.8.1"
 ACTOR="convoy-deployer-protocol"
 DEVOPS_COMPOSE="DEVOPS/poc1/docker-compose.devops.yml"
 
-# Madara genesis account #1 — recorded in the manifest for downstream tooling.
-# The KEY itself lives only inside the actor's volume (see deploy-protocol.sh).
-ACCOUNT_ADDR="0x055be462e718c4166d656d11f89e341115b8bc82389c3762a10eade04fcb225d"
+# Fresh per-run devnet deployer #1 (Phase 4) — read from the L2 deploy record for
+# the manifest/display only. The KEY lives inside the actor's volume (see
+# deploy-protocol.sh); this script never handles it.
+ACCOUNT_ADDR=$(MSYS_NO_PATHCONV=1 docker run --rm -v convoy-l2-deployments:/l2deploy:ro --entrypoint sh ghcr.io/foundry-rs/foundry:latest -c '. /l2deploy/deployer.env 2>/dev/null; printf %s "${L2_DEPLOYER_ADDR}"' 2>/dev/null || true)
 
 mkdir -p "${REPO_ROOT}/SIMULATOR/poc1/demo/.tmp-l2"
 

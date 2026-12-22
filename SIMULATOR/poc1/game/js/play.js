@@ -18,6 +18,7 @@
     if (!W || !W.allUnits || !W.setUnit || !W.factoryPos) return;
     started = true;
     begin();
+    startPad();
   });
 
   // ── movement helpers (same math as demo.js tweenUnits/gatherAtFactory) ──────
@@ -468,7 +469,7 @@
       '<div id="hud-prf">0 / 2 swarms</div>' +
       '<div class="lbl">L1 settlement</div>' +
       '<div id="hud-l1">0 / 2 relays</div>' +
-      '<div class="hint"><kbd>A</kbd>/<kbd>D</kbd> pick · <b>arrows</b> fly · <kbd>S</kbd> scan · <kbd>T</kbd> report · leader <kbd>P</kbd> prove→relay · relay <kbd>R</kbd> settle on L1 · <kbd>C</kbd> node logs.</div>';
+      '<div class="hint">Sweep both zones before the window ends.</div>';
     document.body.appendChild(hud);
   }
 
@@ -480,10 +481,33 @@
     if (hud) {
       var h = hud.querySelector('.hint'), full = cov.scanned >= cov.total;
       if (h) h.innerHTML = full
-        ? '<b style="color:#34d399">Zones fully covered.</b> Ready to report the proof to Layer&nbsp;2.'
-        : '<b style="color:#f87171">Window closed.</b> ' + cov.scanned + '/' + cov.total + ' cells — coverage short.';
+        ? '<b style="color:#34d399">Zones fully covered.</b> Finalize, prove and report from the Commands panel.'
+        : '<b style="color:#f87171">Window closed — ' + cov.scanned + '/' + cov.total + ' cells covered.</b> You can still finalize what you have.';
     }
     // NEXT SLICE: reveal the send-to-L2 → prove → send-to-L1 buttons here.
+  }
+
+  function showCmd() {                                                 // independent clickable command legend
+    if (document.getElementById('cmd-panel')) return;
+    var p = document.createElement('div'); p.id = 'cmd-panel';
+    p.innerHTML =
+      '<div class="ttl">Commands</div>' +
+      '<div class="crow"><button class="cmd prev">A \u25C2</button><button class="cmd next">\u25B8 D</button><span class="cl">pick unit</span></div>' +
+      '<div class="crow info"><kbd>\u2191 \u2193 \u2190 \u2192</kbd><span class="cl">fly the selected unit</span></div>' +
+      '<button class="cmd row" data-a="scan"><kbd>S</kbd><span class="cl">scan here</span></button>' +
+      '<button class="cmd row" data-a="fin"><kbd>T</kbd><span class="cl">finalize telemetry</span></button>' +
+      '<button class="cmd row" data-a="prove"><kbd>P</kbd><span class="cl">prove \u2192 relay <em>(leader)</em></span></button>' +
+      '<button class="cmd row" data-a="report"><kbd>R</kbd><span class="cl">settle on L1 <em>(relay)</em></span></button>' +
+      '<button class="cmd row" data-a="logs"><kbd>C</kbd><span class="cl">node containers</span></button>';
+    document.body.appendChild(p);
+    var ph = document.getElementById('game-hud'); if (ph) p.style.top = (ph.getBoundingClientRect().bottom + 12) + 'px';
+    function go(fn) { return function () { fn(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }; }
+    function openLogs() { var id = W.selectedId && W.selectedId(); if (id) openPicker(id); }
+    p.querySelector('.prev').onclick = go(function () { cycleSel(-1); });
+    p.querySelector('.next').onclick = go(function () { cycleSel(1); });
+    var acts = { scan: scanAt, fin: submitTelemetry, prove: proveSwarm, report: reportL1, logs: openLogs };
+    var rows = p.querySelectorAll('.row');
+    for (var i = 0; i < rows.length; i++) { (function (b) { b.onclick = go(acts[b.getAttribute('data-a')]); })(rows[i]); }
   }
 
   function startCoverage() {
@@ -500,13 +524,14 @@
       cov.keyBound = true;
     }
     if (W.clearTracks) W.clearTracks();                                         // wipe the L2-delivery beams
+    var gc = document.getElementById('game-ctl'); if (gc) gc.remove();          // mission open -> drop the convoy-mission-start card
     var ow = document.getElementById('open-wrap'); if (ow) ow.remove();         // the open-mission step is done → drop its button
     buildGrid();
     pilot.id = null; pilot.idx = -1;
     if (W.select) W.select(null);                                               // drop the commander-D selection
     var d = W.posOf('D') || center();                                           // KEEP the ship-D view we opened from — no big zoom-out
     camTween({ lon: d.lon, lat: d.lat, rad: 7.5, phi: 1.26, theta: 0 }, 1600);
-    showHUD();
+    showHUD(); showCmd();
     cov.timeLeft = 420; cov.active = true; cov.started = true; updateHUD();
     cov.timer = setInterval(function () {
       cov.timeLeft--; if (cov.timeLeft <= 0) { cov.timeLeft = 0; endWindow(); } updateHUD();
@@ -577,7 +602,18 @@
     return fetch('/api/exec', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ node: node, action: action, args: args || [] })
-    }).then(function (r) { return r.json(); });
+    }).then(function (r) { return r.json(); })
+      .then(function (res) { return (res && res.async && res.job) ? pollJob(res.job) : res; });
+  }
+  function pollJob(key) {                                               // wait for a detached long action (T/P/R)
+    return new Promise(function (resolve) {
+      (function tick() {
+        fetch('/api/job?key=' + encodeURIComponent(key))
+          .then(function (r) { return r.json(); })
+          .then(function (j) { if (j && j.status === 'done') resolve(j); else setTimeout(tick, 2000); })
+          .catch(function () { setTimeout(tick, 2000); });
+      })();
+    });
   }
   // a cast revert slips past the script's exit code (it's piped), so sniff the text
   function looksReverted(out) {
@@ -774,6 +810,26 @@
       '#game-tear:disabled{opacity:.6;cursor:default;}' +
       '#game-ctl .cap{font-size:11.5px;line-height:1.4;color:#94a3b8;margin:5px 2px 0;}' +
       '#game-ctl .cap b{color:#cbd5e1;font-weight:500;}' +
+      /* independent clickable Commands panel — right edge, between patrol window and mission card */
+      '#cmd-panel{position:fixed;right:18px;top:320px;z-index:15;width:210px;' +
+      'font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;' +
+      'background:rgba(6,12,22,0.72);border:1px solid #1e3250;border-radius:12px;' +
+      'padding:13px 13px 12px;backdrop-filter:blur(5px);box-shadow:0 14px 40px rgba(2,8,20,.5);}' +
+      '#cmd-panel .ttl{font-size:10.5px;letter-spacing:1.3px;text-transform:uppercase;color:#7dd3fc;font-weight:700;margin-bottom:8px;}' +
+      '#cmd-panel .crow{display:flex;align-items:center;gap:8px;margin-bottom:7px;}' +
+      '#cmd-panel .crow.info{color:#94a3b8;font-size:11px;padding:1px 0 5px;}' +
+      '#cmd-panel .cl{font-size:11.5px;color:#cbd5e1;}' +
+      '#cmd-panel .cl em{color:#7a8aa0;font-style:normal;font-size:10.5px;}' +
+      '#cmd-panel button.cmd{cursor:pointer;background:rgba(30,41,59,.5);border:1px solid #334155;border-radius:7px;' +
+      'color:#e2e8f0;font-weight:700;font-size:12px;padding:4px 0;transition:transform .12s,border-color .12s,background .12s;}' +
+      '#cmd-panel button.row{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:6px 10px;margin-bottom:5px;font-weight:600;}' +
+      '#cmd-panel button.row:last-child{margin-bottom:0;}' +
+      '#cmd-panel button.cmd:hover{border-color:#38bdf8;background:rgba(56,189,248,.14);transform:translateY(-1px);}' +
+      '#cmd-panel .prev,#cmd-panel .next{flex:0 0 auto;min-width:42px;}' +
+      '#cmd-panel kbd{background:#1e293b;border:1px solid #334155;border-radius:4px;padding:1px 6px;color:#e2e8f0;font-size:11px;font-weight:700;flex:0 0 auto;}' +
+      '#cmd-panel button.row kbd{pointer-events:none;}' +
+      '#cmd-panel .crow.info.sub{margin-top:9px;padding-top:9px;border-top:1px solid #1e2b40;font-size:10.5px;color:#7a8aa0;flex-wrap:wrap;gap:5px;}' +
+      '#cmd-panel .crow.info.sub em{color:#64748b;font-style:normal;font-size:10px;width:100%;margin-top:2px;}' +
       /* floating open-mission button beside commander D */
       '#open-wrap{position:fixed;z-index:15;transform:translateY(-50%);transition:opacity .3s ease;width:210px;opacity:0;' +
       'font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;}' +
@@ -966,4 +1022,56 @@
       wrap.style.top = (s.y - 14) + 'px';
     })();
   }
+
+  // ── DualSense / gamepad control (controller → browser → game) ───────────────
+  //   Keyboard stays; this is a PARALLEL input feeding the SAME action functions.
+  //   Browser 'standard' indices (fixed by Chrome): 0=×Cross 1=○Circle 2=□Square
+  //   3=△Triangle 4=L1 5=R1 6=L2 7=R2 8=Create 9=Options 10=L3 11=R3
+  //   12=Dpad↑ 13=Dpad↓ 14=Dpad← 15=Dpad→ 16=PS 17=Touchpad ; axes0/1=left stick
+  function startPad() {
+    if (window.__convoyPad) return; window.__convoyPad = true;
+    var prev = [], DZ = 0.35;
+    var arrow = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
+    function edge(gp, i) { var p = !!(gp.buttons[i] && gp.buttons[i].pressed), was = prev[i]; prev[i] = p; return p && !was; }
+    function setArrow(key, on) { if (arrow[key] === on) return; arrow[key] = on; window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { key: key, bubbles: true })); }
+    function clickBtn(id) { var b = document.getElementById(id); if (b && !b.disabled) b.click(); }
+    (function poll() {
+      requestAnimationFrame(poll);
+      var pads = navigator.getGamepads ? navigator.getGamepads() : [], gp = null;
+      for (var i = 0; i < pads.length; i++) { if (pads[i]) { gp = pads[i]; break; } }
+      if (!gp) { if (W.setFlyScale) W.setFlyScale(1); return; }
+      // compute all edges every frame (keeps prev fresh so held buttons never stale-fire)
+      var eSq = edge(gp, 2), eTr = edge(gp, 3), eCi = edge(gp, 1), eCr = edge(gp, 0),
+          eL1 = edge(gp, 4), eR1 = edge(gp, 5), eOpt = edge(gp, 9),
+          eUp = edge(gp, 12), eDn = edge(gp, 13), eLf = edge(gp, 14),
+          ePS = edge(gp, 16), eTP = edge(gp, 17);
+      // play actions — gated on cov.started, mirroring the keyboard play handler
+      if (cov.started) {
+        if (eSq) scanAt();            // □ Square   → Scan (S)
+        if (eTr) submitTelemetry();   // △ Triangle → Finalize (T)
+        if (eCi) proveSwarm();        // ○ Circle   → Prove (P)
+        if (eCr) reportL1();          // × Cross    → Report (R)
+        if (eL1) cycleSel(-1);        // L1 → previous unit (A)
+        if (eR1) cycleSel(1);         // R1 → next unit (D)
+      }
+      // containers viewer (any time a unit is selected)
+      if (eOpt) { if (picker) closePicker(); else { var sid = W.selectedId && W.selectedId(); if (sid) openPicker(sid); } }  // Options → C
+      if (picker) {
+        if (eUp) movePick(-1);        // D-pad ↑ → W
+        if (eDn) movePick(1);         // D-pad ↓ → X
+        if (eLf) { var c = pickItems[pickIdx]; closePicker(); if (c) openContainerLog(c.name, c.desc); }  // D-pad ← → Enter
+      }
+      // commander gold buttons (click the DOM button if present + enabled)
+      if (ePS) clickBtn('open-btn');  // PS       → Open mission
+      if (eTP) clickBtn('adv-btn');   // Touchpad → Advance
+      // left stick → fly (synthetic Arrow events into the engine's keys loop)
+      var ax = gp.axes, x = ax[0] || 0, y = ax[1] || 0;
+      setArrow('ArrowUp', y < -DZ); setArrow('ArrowDown', y > DZ);
+      setArrow('ArrowLeft', x < -DZ); setArrow('ArrowRight', x > DZ);
+      // L2/R2 → fly throttle (R2 faster up to 6×, L2 slower to ~0.15×, neutral 1×)
+      var r2 = gp.buttons[7] ? gp.buttons[7].value : 0, l2 = gp.buttons[6] ? gp.buttons[6].value : 0;
+      if (W.setFlyScale) W.setFlyScale(1 + r2 * 5 - l2 * 0.85);
+    })();
+  }
+  window.addEventListener('gamepadconnected', function (e) { console.log('[pad] connected:', e.gamepad.id); });
 })();

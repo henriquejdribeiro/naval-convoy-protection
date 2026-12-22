@@ -283,6 +283,7 @@
 
   let selected = null;
   const keys = Object.create(null);
+  let flyScale = 1;   // controller throttle (R2 faster, L2 slower); 1 = keyboard default
   const telem = Object.create(null);
   const selBox = document.getElementById('sel');
   const SAMPLE_STEP = 0.002;                                   // deg moved between telemetry samples (~220 m)
@@ -416,7 +417,7 @@
     const dt = clock.getDelta();
     if (water) water.material.uniforms['time'].value += dt;
     if (selected && (keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight)) {
-      const speed = Math.min(0.5, Math.max(0.003, (radius / SCALE) * 0.12));   // deg/sec, faster when zoomed out
+      const speed = Math.min(0.5, Math.max(0.003, (radius / SCALE) * 0.12)) * flyScale;   // deg/sec, zoom-scaled × controller throttle
       let dLat = (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0);
       let dLon = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
       const mag = Math.hypot(dLat, dLon) || 1;
@@ -465,6 +466,7 @@
     screenOf(id) { const g = byId(id); if (!g) return null; const v = g.position.clone().project(camera); const w = host.clientWidth, h = host.clientHeight; return { x: (v.x*0.5+0.5)*w, y: (-v.y*0.5+0.5)*h, visible: v.z < 1 }; },
     // ── game hooks ──────────────────────────────────────────────────────────
     selectedId() { return selected ? selected.userData.id : null; },
+    setFlyScale(s) { flyScale = Math.max(0.1, Math.min(8, s || 1)); },   // controller throttle (R2/L2)
     // Record ONE telemetry sample at a drone's current position (game S-scan).
     scan(id, extra) { const g = byId(id); if (!g) return 0; pushSample(g, extra); return telemetryFor(id).samples.length; },
     // Persistent keyed coverage tile on the water, independent of the demo's
