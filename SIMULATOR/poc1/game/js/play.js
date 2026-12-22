@@ -491,23 +491,9 @@
     if (document.getElementById('cmd-panel')) return;
     var p = document.createElement('div'); p.id = 'cmd-panel';
     p.innerHTML =
-      '<div class="ttl">Commands</div>' +
-      '<div class="crow"><button class="cmd prev">A \u25C2</button><button class="cmd next">\u25B8 D</button><span class="cl">pick unit</span></div>' +
-      '<div class="crow info"><kbd>\u2191 \u2193 \u2190 \u2192</kbd><span class="cl">fly the selected unit</span></div>' +
-      '<button class="cmd row" data-a="scan"><kbd>S</kbd><span class="cl">scan here</span></button>' +
-      '<button class="cmd row" data-a="fin"><kbd>T</kbd><span class="cl">finalize telemetry</span></button>' +
-      '<button class="cmd row" data-a="prove"><kbd>P</kbd><span class="cl">prove \u2192 relay <em>(leader)</em></span></button>' +
-      '<button class="cmd row" data-a="report"><kbd>R</kbd><span class="cl">settle on L1 <em>(relay)</em></span></button>' +
-      '<button class="cmd row" data-a="logs"><kbd>C</kbd><span class="cl">node containers</span></button>';
+      '<img class="pad" src="/poc1/game/assets/controller.svg" alt="DualSense and keyboard controls" draggable="false">';
     document.body.appendChild(p);
     var ph = document.getElementById('game-hud'); if (ph) p.style.top = (ph.getBoundingClientRect().bottom + 12) + 'px';
-    function go(fn) { return function () { fn(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }; }
-    function openLogs() { var id = W.selectedId && W.selectedId(); if (id) openPicker(id); }
-    p.querySelector('.prev').onclick = go(function () { cycleSel(-1); });
-    p.querySelector('.next').onclick = go(function () { cycleSel(1); });
-    var acts = { scan: scanAt, fin: submitTelemetry, prove: proveSwarm, report: reportL1, logs: openLogs };
-    var rows = p.querySelectorAll('.row');
-    for (var i = 0; i < rows.length; i++) { (function (b) { b.onclick = go(acts[b.getAttribute('data-a')]); })(rows[i]); }
   }
 
   function startCoverage() {
@@ -811,11 +797,12 @@
       '#game-ctl .cap{font-size:11.5px;line-height:1.4;color:#94a3b8;margin:5px 2px 0;}' +
       '#game-ctl .cap b{color:#cbd5e1;font-weight:500;}' +
       /* independent clickable Commands panel — right edge, between patrol window and mission card */
-      '#cmd-panel{position:fixed;right:18px;top:320px;z-index:15;width:210px;' +
+      '#cmd-panel{position:fixed;right:18px;top:320px;z-index:15;width:430px;' +
       'font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;' +
       'background:rgba(6,12,22,0.72);border:1px solid #1e3250;border-radius:12px;' +
-      'padding:13px 13px 12px;backdrop-filter:blur(5px);box-shadow:0 14px 40px rgba(2,8,20,.5);}' +
+      'padding:8px;backdrop-filter:blur(5px);box-shadow:0 14px 40px rgba(2,8,20,.5);}' +
       '#cmd-panel .ttl{font-size:10.5px;letter-spacing:1.3px;text-transform:uppercase;color:#7dd3fc;font-weight:700;margin-bottom:8px;}' +
+      '#cmd-panel .pad{width:100%;height:auto;display:block;border-radius:8px;background:#fff;}' +
       '#cmd-panel .crow{display:flex;align-items:center;gap:8px;margin-bottom:7px;}' +
       '#cmd-panel .crow.info{color:#94a3b8;font-size:11px;padding:1px 0 5px;}' +
       '#cmd-panel .cl{font-size:11.5px;color:#cbd5e1;}' +
