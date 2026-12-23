@@ -19,21 +19,21 @@ phase(){ [ -n "$METRICS_DIR" ] && echo "$1 $(date +%s)" >> "$METRICS_DIR/phases.
 split(){ [ -n "$METRICS_DIR" ] && echo "$1 $(date +%s)" >> "$METRICS_DIR/prove_splits.txt"; return 0; }
 
 phase setup
-echo "════════════ [1/7] L1 + L2 bring-up ════════════"
+echo "════════════ [1/8] L1 + L2 bring-up ════════════"
 bash "$S/script1_up.sh" --no-debugger
 
 phase deploy
-echo "════════════ [2/7] declare + deploy convoy_protocol on both Madaras ════════════"
+echo "════════════ [2/8] declare + deploy convoy_protocol on both Madaras ════════════"
 bash "$S/script2_deploy-l2.sh" --swarm both
 
-echo "════════════ [3/7] 10 drone accounts + per-drone signer machines (auto-funded) ════════════"
+echo "════════════ [3/8] 10 drone accounts + per-drone signer machines (auto-funded) ════════════"
 bash "$S/script3_generate-drone-accounts.sh" --swarm both
 
 # Stamp the mission ORDER time once, in real PC unix seconds, and share it with
 # the register step (Registry.deploy ts_start) AND the drones (each reads it back from L2 to stamp its own telemetry), so the
 # proof's time window is anchored to the real moment the order is issued.
 export TS_START="$(date +%s)"
-echo "════════════ [4/7] register missions (order ts_start=${TS_START}) ════════════"
+echo "════════════ [4/8] register missions (order ts_start=${TS_START}) ════════════"
 bash "$S/script4_register-missions.sh" --swarm both
 
 # ── GAME MODE: provisioned through register; the commander watchers are
@@ -63,7 +63,7 @@ for _ in $(seq 1 60); do           # ~5 min budget
 done
 
 phase submit
-echo "════════════ [6/7] drones fly autonomously — each submits its own telemetry ════════════"
+echo "════════════ [6/8] drones fly autonomously — each submits its own telemetry ════════════"
 # No host trigger: every convoy-machine-<swarm>-<id> runs its OWN watcher from
 # boot (compose entrypoint watch-submit.sh) — it waits for its identity + the
 # factory-published convoy_protocol address, watches its L2 node for the mission

@@ -61,14 +61,14 @@ t0 = int(samples[0]["t"]) if samples else 0
 for s in samples:
     off = (int(s["t"]) - t0) // 1000          # 0-based offset in seconds
     ts  = ts0 + off                           # anchored to this mission's start
-    lon = abs(int(s["lon_e7"]))
-    lat = abs(int(s["lat_e7"]))
+    lon = int(s["lon_e7"]) + 1800000000   # +180° bias -> non-negative circuit frame
+    lat = int(s["lat_e7"]) + 900000000    # +90° bias
     p   = int(s["p_contact"])
     # SIGNED accounting cell — snapped, every sample, in order (no drop/dedup)
     cells_x.append(snap(lon)); cells_y.append(snap(lat))
     cells_p.append(p);         cells_ts.append(ts)
     # honest track — raw position, stamped ts
-    path.append({"lon_e7": lon, "lat_e7": lat, "ts": ts})
+    path.append({"lon_e7": lon, "lat_e7": lat, "ts": ts})  # biased frame (on-chain track, stored-not-proven)
 
 out = {"cells_x": cells_x, "cells_y": cells_y,
        "cells_p_contact": cells_p, "cells_ts": cells_ts, "path": path}

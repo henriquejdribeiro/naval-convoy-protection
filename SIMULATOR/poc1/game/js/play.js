@@ -137,10 +137,10 @@
   //   y_start = zoneY. Each S scan snaps to the cell grid and covers a 2×2
   //   footprint; a strip is covered only when ALL cols×rows cells are lit =
   //   cover_map == FULL_MASK. So HUD 100% ⇔ the proof will verify. E7 coords are
-  //   the circuit's (positive magnitude); game lon = −(E7/1e7) (west).
+  //   the circuit's BIASED frame (signed WGS84 + 180°/+90°); display = (E7 − bias)/1e7.
   var CIRCUIT = {
-    alpha: { zoneX: 150000000, zoneY: 370000000, cell: 500000,  half: 500000,  stripW: 2000000, cols: 4, rows: 20, color: GREEN,  pmin: 7000, drones: ['a1','a2','a3','a4','a5'] },
-    bravo: { zoneX: 130000000, zoneY: 370000000, cell: 1000000, half: 1000000, stripW: 4000000, cols: 4, rows: 10, color: PURPLE, pmin: 7000, drones: ['b1','b2','b3','b4','b5'] }
+    alpha: { zoneX: 1640000000, zoneY: 1270000000, cell: 500000,  half: 500000,  stripW: 2000000, cols: 4, rows: 20, color: GREEN,  pmin: 7000, drones: ['a1','a2','a3','a4','a5'] },
+    bravo: { zoneX: 1650000000, zoneY: 1270000000, cell: 1000000, half: 1000000, stripW: 4000000, cols: 4, rows: 10, color: PURPLE, pmin: 7000, drones: ['b1','b2','b3','b4','b5'] }
   };
   var cov = { active: false, started: false, grid: {}, total: 0, scanned: 0, timeLeft: 420, timer: 0, keyBound: false, submitted: {}, proved: {}, reported: {} };
   var BLUE = 0x38bdf8;
@@ -159,8 +159,8 @@
         for (var r = 0; r < z.rows; r++) for (var c = 0; c < z.cols; c++) {
           var ci = r * z.cols + c;                                     // == circuit block_id = row*COLS+col
           var cl = { ci: ci, c: c, r: r,
-            lon: -((xStart + (c + 0.5) * z.cell) / 1e7),               // game lon = −(E7/1e7) (west)
-            lat:  (yStart + (r + 0.5) * z.cell) / 1e7,
+            lon: ((xStart + (c + 0.5) * z.cell) - 1800000000) / 1e7,   // un-bias (−180°) -> signed WGS84
+            lat:  ((yStart + (r + 0.5) * z.cell) - 900000000) / 1e7,
             hLon: hCell, hLat: hCell, covered: false };
           cells.push(cl); byId[ci] = cl;
           W.coverCell('base:' + id + ':' + ci, cl.lon, cl.lat, hCell * 0.94, hCell * 0.94, z.color, 0.08, 0.54);
@@ -176,7 +176,7 @@
   var scanBusy = {};                                                   // one in-flight append per drone (nonce safety)
   function footprint(g, p) {                                           // circuit snap + cover_blocks: which 2×2 does a scan here cover?
     var cell = g.cell, half = g.half;
-    var XR = Math.round(Math.abs(p.lon) * 1e7), YR = Math.round(p.lat * 1e7);   // E7 (positive magnitude)
+    var XR = Math.round(p.lon * 1e7) + 1800000000, YR = Math.round(p.lat * 1e7) + 900000000;   // signed WGS84 -> +bias circuit frame
     var X = Math.floor((XR + cell / 2) / cell) * cell;                 // == append_scan_one.sh snap
     var Y = Math.floor((YR + cell / 2) / cell) * cell;
     var dx = X - half - g.xStart, dy = Y - half - g.yStart;           // circuit cover_blocks
@@ -186,7 +186,7 @@
     var col = dx / cell, row = dy / cell;
     return { lonE7: XR, latE7: YR, valid: true,
       cis: [row * g.cols + col, row * g.cols + col + 1, (row + 1) * g.cols + col, (row + 1) * g.cols + col + 1],
-      sLon: -(X / 1e7), sLat: Y / 1e7, hFoot: cell / 1e7 };            // 2×2 footprint = one cell half-extent in degrees
+      sLon: (X - 1800000000) / 1e7, sLat: (Y - 900000000) / 1e7, hFoot: cell / 1e7 };   // un-bias -> signed WGS84
   }
   function scanAt() {                                                   // S → scan here + a REAL append_scan tick on L2
     if (!cov.active) return;

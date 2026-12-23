@@ -111,8 +111,8 @@ BIND = os.environ.get("CONVOY_BIND", "127.0.0.1")   # world container sets 0.0.0
 
 # ── sensor-contact simulation (the world is the authority on what's out there) ──
 P_MIN = 7000                      # contact >= P_MIN == a detection (matches the circuit's spec.p_min)
-THREAT_BOXES = {                  # per-scenario threat rects in POSITIVE E7 (|lon|, lat); default = none = area-safe
-    # "bravo-detection": [(138000000, 142000000, 374000000, 376000000)],   # example: a contact in the bravo lane
+THREAT_BOXES = {                  # per-scenario threat rects in BIASED E7 (lon+180°, lat+90°); default = none = area-safe
+    # "bravo-detection": [(1659500000, 1660500000, 1274500000, 1275500000)],   # example: a contact in the bravo lane (real -14.0°W, 37.5°N)
 }
 DRONE_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
@@ -446,7 +446,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         q = parse_qs(urlparse(self.path).query)
         drone = (q.get("drone") or [""])[0]
         try:
-            x = int((q.get("lon_e7") or ["0"])[0])   # positive-magnitude |lon| E7
+            x = int((q.get("lon_e7") or ["0"])[0])      # biased E7 (lon + 180°)
             y = int((q.get("lat_e7") or ["0"])[0])
         except ValueError:
             return self.send_error(400, "lon_e7/lat_e7 must be integers")

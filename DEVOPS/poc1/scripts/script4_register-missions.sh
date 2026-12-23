@@ -72,12 +72,12 @@ for actor in "${COMMANDER}" "${FACTORY_L1}" "${HASH_ACTOR}"; do
 done
 
 # ── Per-swarm mission geometry — MUST match generate-mission.py ──────────────
-declare -A SPEC_ZONE_X=( [alpha]=150000000 [bravo]=130000000 )
+declare -A SPEC_ZONE_X=( [alpha]=1640000000 [bravo]=1650000000 )   # +180° bias: real -16° / -15° W (SW corners)
 declare -A SPEC_ZONE_W=( [alpha]=10000000 [bravo]=20000000 )
 declare -A SPEC_STRIP_WIDTH=( [alpha]=2000000 [bravo]=4000000 )
 declare -A MISSION_ID=( [alpha]=1 [bravo]=2 )
 
-SHARED_ZONE_Y=370000000
+SHARED_ZONE_Y=1270000000   # +90° bias: real 37° N
 SHARED_ZONE_H=10000000
 SHARED_N_DRONES=5
 SHARED_COVERAGE_MIN=950

@@ -10,8 +10,8 @@ It MUST match the A_d fold in safe_area_verify_<swarm>.cairo EXACTLY:
     areaHash = acc = 0 ; for d in 0..n-1 : acc = Pedersen(acc, A_d)
 
 with, for drone d (0-based):
-    x_start   = zone_x + d * strip_width      (SW corner, |lon|·1e7)
-    y_start   = zone_y                        (SW corner,  lat·1e7)
+    x_start   = zone_x + d * strip_width      (SW corner, biased (lon+180°)·1e7)
+    y_start   = zone_y                        (SW corner, biased (lat+90°)·1e7)
     width     = strip_width                   (E7)
     height    = zone_h                        (E7)
     cover_map = FULL_MASK for the swarm       (100% coverage: all bits set)
@@ -26,7 +26,7 @@ therefore starkware.crypto.signature.fast_pedersen_hash. Prints 0x + 64 hex
 
 Example:
     python3 /app/compute_area_hash.py --swarm alpha \
-        --zone-x 150000000 --zone-y 370000000 \
+        --zone-x 1640000000 --zone-y 1270000000 \
         --strip-width 2000000 --zone-h 10000000 --n-drones 5
 """
 import argparse

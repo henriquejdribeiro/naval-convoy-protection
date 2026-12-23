@@ -22,6 +22,8 @@
   const latToZ = lat => -(lat - latC) * SCALE;
   const xToLon = x => x / SCALE + lonC;
   const zToLat = z => -z / SCALE + latC;
+  const fmtLon = lon => Math.abs(lon).toFixed(4) + '°' + (lon < 0 ? 'W' : 'E');
+  const fmtLat = lat => Math.abs(lat).toFixed(4) + '°' + (lat < 0 ? 'S' : 'N');
   const COV = { latMin: 37, latMax: 38, lonMin: -16, lonMax: -13 };   // green -16..-15, purple -15..-13
   const CDIV_LON = -15;                                               // green/purple split 
 
@@ -89,7 +91,7 @@
   const border = new T.LineSegments(new T.BufferGeometry().setFromPoints(bpts), new T.LineBasicMaterial({ color: 0x9fc0e0, transparent: true, opacity: 0.5, depthWrite: false }));
   border.position.y = 0.3; scene.add(border);
   [[WORLD.latMax, WORLD.lonMin], [WORLD.latMax, WORLD.lonMax], [WORLD.latMin, WORLD.lonMin], [WORLD.latMin, WORLD.lonMax]].forEach(c =>
-    labelSprite(sprites, `${c[0].toFixed(4)}°N ${Math.abs(c[1]).toFixed(4)}°W`, '#dbeafe', 0.03).position.set(lonToX(c[1]), 2, latToZ(c[0])));
+    labelSprite(sprites, `${fmtLat(c[0])} ${fmtLon(c[1])}`, '#dbeafe', 0.03).position.set(lonToX(c[1]), 2, latToZ(c[0])));
 
   function covZone(lonA, lonB, color) {
     const xA = lonToX(lonA), xB = lonToX(lonB), zN = latToZ(COV.latMax), zS = latToZ(COV.latMin);
@@ -254,8 +256,8 @@
     gridLines = new T.LineSegments(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: 0xbfe3ff, transparent: true, opacity: step >= 1 ? 0.4 : 0.65, depthWrite: false }));
     gridLines.position.y = 0.35; scene.add(gridLines);
     const every = 6 * step;
-    for (let lon = start(lonA); lon <= lonB + 1e-9; lon += step) { if (Math.abs(Math.round(lon / every) * every - lon) > step / 2) continue; labelSprite(gridLabels, `${Math.abs(lon).toFixed(4)}°W`, '#cfe3f7', 0.022).position.set(lonToX(lon), 1.6, latToZ(latA)); }
-    for (let lat = start(latA); lat <= latB + 1e-9; lat += step) { if (Math.abs(Math.round(lat / every) * every - lat) > step / 2) continue; labelSprite(gridLabels, `${lat.toFixed(4)}°N`, '#cfe3f7', 0.022).position.set(lonToX(lonA), 1.6, latToZ(lat)); }
+    for (let lon = start(lonA); lon <= lonB + 1e-9; lon += step) { if (Math.abs(Math.round(lon / every) * every - lon) > step / 2) continue; labelSprite(gridLabels, `${fmtLon(lon)}`, '#cfe3f7', 0.022).position.set(lonToX(lon), 1.6, latToZ(latA)); }
+    for (let lat = start(latA); lat <= latB + 1e-9; lat += step) { if (Math.abs(Math.round(lat / every) * every - lat) > step / 2) continue; labelSprite(gridLabels, `${fmtLat(lat)}`, '#cfe3f7', 0.022).position.set(lonToX(lonA), 1.6, latToZ(lat)); }
   }
 
   // ── camera + hover ──────────────────────────────────────────────────────
@@ -272,7 +274,7 @@
     const hits = raycaster.intersectObjects(pickables, false);
     const g = hits.length ? hits[0].object.userData.group : null;
     if (g) {
-      if (tip) { tip.innerHTML = `<b>${g.userData.id}</b> &nbsp; ${g.userData.lat.toFixed(4)}°N &nbsp; ${Math.abs(g.userData.lon).toFixed(4)}°W`; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; tip.hidden = false; }
+      if (tip) { tip.innerHTML = `<b>${g.userData.id}</b> &nbsp; ${fmtLat(g.userData.lat)} &nbsp; ${fmtLon(g.userData.lon)}`; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; tip.hidden = false; }
       el.style.cursor = 'pointer';
     } else { if (tip) tip.hidden = true; el.style.cursor = ''; }
   }
@@ -296,7 +298,7 @@
   }
   function pushSample(g, extra) {
     const tl = telemetryFor(g.userData.id), lat = g.userData.lat, lon = g.userData.lon;
-    tl.samples.push(Object.assign({ seq: tl.samples.length, t: Date.now(), lat_e7: Math.round(lat * 1e7), lon_e7: Math.round(Math.abs(lon) * 1e7) }, extra || {}));
+    tl.samples.push(Object.assign({ seq: tl.samples.length, t: Date.now(), lat_e7: Math.round(lat * 1e7), lon_e7: Math.round(lon * 1e7) }, extra || {}));
     tl.lastLat = lat; tl.lastLon = lon;
     tl.pathPts.push(new T.Vector3(lonToX(lon), 0.5, latToZ(lat)));
     if (tl.pathLine) { scene.remove(tl.pathLine); tl.pathLine.geometry.dispose(); }
@@ -359,7 +361,7 @@
     if (!selected) { selBox.innerHTML = '<span class="dim">no unit selected — click a unit, then fly it with the arrow keys</span>'; return; }
     const g = selected, tl = telemetryFor(g.userData.id);
     selBox.innerHTML = '<b style="color:#7dd3fc">' + g.userData.id + '</b> selected &nbsp; ' +
-      g.userData.lat.toFixed(4) + '°N&nbsp; ' + Math.abs(g.userData.lon).toFixed(4) + '°W' +
+      fmtLat(g.userData.lat) + '&nbsp; ' + fmtLon(g.userData.lon) +
       ' &nbsp;·&nbsp; <span class="dim">' + tl.samples.length + ' telemetry pts</span> &nbsp; <span id="svstat"></span>';
   }
   updateSelHud();
