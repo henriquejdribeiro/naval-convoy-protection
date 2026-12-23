@@ -120,7 +120,7 @@ echo "════════════ [8/8] commander advances autonomously
 # Here the orchestrator only OBSERVES the node's decision — it triggers nothing.
 echo "[observe] following the commander's own decision via its log (read-only; no exec into the node)…"
 obs=0
-for _ in $(seq 1 240); do          # ~20 min budget while the two Stone proofs settle
+for _ in $(seq 1 300); do          # ~25 min budget while the two Stone proofs settle
     lg=$(docker logs --tail 60 convoy-commander 2>&1 || true)
     case "$lg" in
         *"advanced (advanceCount"*) echo "[observe] commander ADVANCED the convoy ✓"; obs=1; break ;;
@@ -132,11 +132,29 @@ done
 docker logs --tail 40 convoy-commander 2>&1 | sed 's/^/    [commander] /' || true
 phase end
 
+# ── final L1 verdict — authoritative outcome, read straight from the settlement layer ──
+# Every scenario ends with one unambiguous line: area-safe ADVANCES; the HOLD
+# scenarios (bravo-detection, alpha-noncoverage) read as a deliberate outcome,
+# not a vague timeout. isMissionClosed() marks a mission whose wall-clock window
+# elapsed without going SAFE — a late or never-produced proof can no longer flip it.
 echo
-echo "════════════ PoC1 launched ════════════"
-if [ "$obs" = "1" ]; then
-    echo "The commander node observed dual-safe and decided autonomously (see [commander] log above)."
-else
-    echo "Proving/submission may still be settling ASYNC — the commander advances on its own when dual-safe."
-    echo "Follow it:  docker logs -f convoy-commander"
-fi
+echo "════════════ L1 verdict (read from the settlement layer) ════════════"
+docker run --rm --network convoy-l1 -v convoy-l1-deployments:/deploy:ro \
+  ghcr.io/foundry-rs/foundry:latest -c '
+    . /deploy/addresses.env
+    RPC=http://convoy-tls-devops:18545
+    s1=$(cast call "$REGISTRY_ADDR"     "isMissionSafe(uint256)(bool)"   1 --rpc-url "$RPC" 2>/dev/null)
+    s2=$(cast call "$REGISTRY_ADDR"     "isMissionSafe(uint256)(bool)"   2 --rpc-url "$RPC" 2>/dev/null)
+    c1=$(cast call "$REGISTRY_ADDR"     "isMissionClosed(uint256)(bool)" 1 --rpc-url "$RPC" 2>/dev/null)
+    c2=$(cast call "$REGISTRY_ADDR"     "isMissionClosed(uint256)(bool)" 2 --rpc-url "$RPC" 2>/dev/null)
+    adv=$(cast call "$COMMAND_LOG_ADDR" "advanceCount()(uint256)"           --rpc-url "$RPC" 2>/dev/null)
+    tag() { if [ "$1" = "true" ]; then printf "SAFE"; elif [ "$2" = "true" ]; then printf "NOT verified [window CLOSED]"; else printf "NOT verified"; fi; }
+    echo "  mission 1 (alpha): $(tag "$s1" "$c1")"
+    echo "  mission 2 (bravo): $(tag "$s2" "$c2")"
+    echo "  advanceCount:      ${adv:-?}"
+    if [ "$s1" = "true" ] && [ "$s2" = "true" ]; then
+      echo "  ✓ DUAL-SAFE — convoy ADVANCED."
+    else
+      echo "  ✗ HELD — convoy does NOT advance (a swarm was not cryptographically verified SAFE)."
+    fi
+  ' 2>&1 | sed "s/^/    /" || echo "    [verdict] could not read L1 (check convoy-tls-devops / deploy record)"

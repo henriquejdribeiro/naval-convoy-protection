@@ -128,7 +128,7 @@
   //  Each of the 10 drones owns a lon-strip of its swarm zone, split into a grid
   //  of cells (alpha 4×5 = 20, bravo 2×5 = 10 — the real n_cells quotas). Fly a
   //  drone into its strip and press S to SCAN the cell under it = one telemetry
-  //  cell (x, y, p_contact, ts). Cover enough before the 7-min window closes.
+  //  cell (x, y, p_contact, ts). Cover enough before the 10-min window closes.
   //  Water: faint = unseen · bright = seeing-now (cell under the drone) · filled =
   //  already seen. Client-side only — these scanned cells ARE the cells_x/y/p/ts
   //  arrays a later step will hand to the real submit. ───────────────────────────
@@ -142,7 +142,7 @@
     alpha: { zoneX: 1640000000, zoneY: 1270000000, cell: 500000,  half: 500000,  stripW: 2000000, cols: 4, rows: 20, color: GREEN,  pmin: 7000, drones: ['a1','a2','a3','a4','a5'] },
     bravo: { zoneX: 1650000000, zoneY: 1270000000, cell: 1000000, half: 1000000, stripW: 4000000, cols: 4, rows: 10, color: PURPLE, pmin: 7000, drones: ['b1','b2','b3','b4','b5'] }
   };
-  var cov = { active: false, started: false, grid: {}, total: 0, scanned: 0, timeLeft: 420, timer: 0, keyBound: false, submitted: {}, proved: {}, reported: {} };
+  var cov = { active: false, started: false, grid: {}, total: 0, scanned: 0, timeLeft: 1500, timer: 0, keyBound: false, submitted: {}, proved: {}, reported: {} };
   var BLUE = 0x38bdf8;
   // piloting: click, or A/D cycle the selection through the whole convoy; the
   // camera drops into a chase view behind the picked unit and follows it.
@@ -459,7 +459,7 @@
     var hud = document.createElement('div'); hud.id = 'game-hud';
     hud.innerHTML =
       '<div class="ttl">Patrol window</div>' +
-      '<div id="hud-timer">7:00</div>' +
+      '<div id="hud-timer">25:00</div>' +
       '<div class="lbl">Zone coverage</div>' +
       '<div id="hud-cov">0 / 0 cells</div>' +
       '<div id="hud-bar"><i></i></div>' +
@@ -518,7 +518,7 @@
     var d = W.posOf('D') || center();                                           // KEEP the ship-D view we opened from — no big zoom-out
     camTween({ lon: d.lon, lat: d.lat, rad: 7.5, phi: 1.26, theta: 0 }, 1600);
     showHUD(); showCmd();
-    cov.timeLeft = 420; cov.active = true; cov.started = true; updateHUD();
+    cov.timeLeft = 1500; cov.active = true; cov.started = true; updateHUD();
     cov.timer = setInterval(function () {
       cov.timeLeft--; if (cov.timeLeft <= 0) { cov.timeLeft = 0; endWindow(); } updateHUD();
     }, 1000);

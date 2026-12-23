@@ -15,7 +15,7 @@
 #     signature, so get_pubkey is the true "done submitting" edge. (Gating on
 #     get_n_cells would fire on the first append_scan, before the signature
 #     exists, and the fetch would read pubkey/sig = 0 and fail.) Covers
-#     area-safe / bravo-detection / alpha-coverage — every drone finalizes,
+#     area-safe / bravo-detection / alpha-noncoverage — every drone finalizes,
 #     even with partial or bad coverage (the STARK, not this gate, judges it).
 #   • if the mission WINDOW deadline (ts_start + time_window) passes while still
 #     incomplete (a drone never finalized — e.g. vanish), DECLINE: no fetch, no

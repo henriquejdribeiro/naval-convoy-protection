@@ -166,6 +166,12 @@ contract Registry is Ownable {
     /// @dev missionId → open_mission already fired (one-shot guard on openMission).
     mapping(uint256 => bool) public missionOpened;
 
+    /// @dev missionId → block.timestamp at openMission. The mission CLOSES at
+    ///      missionOpenedAt + spec.timeWindow: after that setMissionSafe reverts,
+    ///      so a late proof can never flip it SAFE. The window is the whole
+    ///      sweep→submit→prove→verify budget, measured from the on-chain open.
+    mapping(uint256 => uint64) public missionOpenedAt;
+
     // ───────────────────────────────────────────────────────────────────
     //  Events
     // ───────────────────────────────────────────────────────────────────
@@ -369,6 +375,7 @@ contract Registry is Ownable {
         require(convoyProtocolL2[missionId] != 0, "Registry: L2 contract addr not set");
         require(!missionOpened[missionId],        "Registry: mission already opened");
         missionOpened[missionId] = true;
+        missionOpenedAt[missionId] = uint64(block.timestamp);   // start the close countdown
 
         MissionSpec storage spec = specs[missionId];
 
@@ -411,6 +418,10 @@ contract Registry is Ownable {
         MissionSpec storage spec = specs[missionId];
         require(spec.nDrones > 0,                "Registry: unknown mission");
         require(!missionSafe[missionId],         "Registry: mission already SAFE");
+        require(
+            block.timestamp <= uint256(missionOpenedAt[missionId]) + uint256(spec.timeWindow),
+            "Registry: mission window closed"
+        );
 
         missionSafe[missionId] = true;
         missionAggH[missionId] = aggH;
@@ -437,6 +448,20 @@ contract Registry is Ownable {
     /// @notice Is one mission SAFE (reads the flag setMissionSafe flips).
     function isMissionSafe(uint256 missionId) external view returns (bool) {
         return missionSafe[missionId];
+    }
+
+    /// @notice Wall-clock close time (unix s): openedAt + timeWindow. 0 if not opened.
+    function missionDeadline(uint256 missionId) external view returns (uint64) {
+        uint64 o = missionOpenedAt[missionId];
+        return o == 0 ? 0 : o + specs[missionId].timeWindow;
+    }
+
+    /// @notice True once the window elapsed without the mission going SAFE —
+    ///         CLOSED/failed, can never flip SAFE (a late proof is rejected).
+    function isMissionClosed(uint256 missionId) external view returns (bool) {
+        uint64 o = missionOpenedAt[missionId];
+        return o != 0 && !missionSafe[missionId]
+            && block.timestamp > uint256(o) + specs[missionId].timeWindow;
     }
 
     /// @notice THE advance gate: both swarms must be SAFE before the convoy moves.

@@ -82,7 +82,7 @@ SHARED_ZONE_H=10000000
 SHARED_N_DRONES=5
 SHARED_COVERAGE_MIN=950
 SHARED_P_MIN=7000
-SHARED_TIME_WINDOW=420
+SHARED_TIME_WINDOW=1500
 
 # read-only cast via the standing factory actor (no key needed for a call)
 factory_call() {
