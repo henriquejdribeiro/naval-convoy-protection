@@ -1,12 +1,6 @@
 # Naval Convoy Protection
 
-A verifiable naval drone mission-compliance system on a modular blockchain stack.
-Two five-drone swarms sweep an assigned zone; the swarm's leader compresses all
-five drones' signed telemetry into **one aggregate STARK proof** that the assigned
-area was covered, no contact exceeded the detection threshold, and every reading
-was signed by a registered drone. Both proofs are verified natively on a
-permissioned settlement L1; only when **both** flanks are certified does the
-commander's `advance` command succeed and the convoy transit.
+A verifiable naval drone mission-compliance system on a modular blockchain stack. A five-drone swarm carries out a mission and its leader compresses all five drones' signed telemetry into **one aggregate STARK proof** that the mission's rules were met and that every reading was signed by a registered drone, each proof verified natively on a permissioned settlement layer so that no node ever re-runs the mission and only a certified proof releases the commander's next order. Two proofs of concept drive the same stack: in the first, corridor clearance, two five-drone swarms sweep an assigned zone and each proof attests the area was covered, no contact exceeded the detection threshold, and every reading was signed inside the mission window, so that only when both flanks are certified does the commander's advance order succeed and the convoy transit; in the second, force protection under rules of engagement, a swarm screens a contact against the criteria of being inside five nautical miles, faster than thirty knots, and giving no friend-or-foe identification response, and the proof certifies the threat classification was sound and the respective rule-of-engagement was applied. Either one runs headless for data and logs or in a three.js ocean where each proof of concept has a guided demo and a game you fly yourself by keyboard or a PlayStation 5 controller, every run tearing down and rebuilt from scratch with freshly minted secret keys and optionally capture a performance run of per-container.
 
 ## Provenance
 
@@ -16,23 +10,22 @@ Superior Técnico (2026):
 > **Modular blockchain architectures applied to drone swarms with low computational resources**
 > *Execution of smart contracts and analysis of consensus time*
 
-The repository is a standalone mission archetype, with its own contracts, container
-topology, and visualisation.
+The repository is a self-contained realisation of that architecture, carrying its own settlement and execution contracts, its full containerised node topology, the proving pipeline, and the interactive visualisation, bringing itself up at every run as a stack of production-grade chains.
 
 ## What this is
 
 Rather than every node re-executing the mission logic, each swarm's reconnaissance
-is reduced to a single ~1 MB proof that the six ships verify in well under a second.
+is reduced to a single proof that the six ships verify it.
 Consensus over what a swarm did is thereby shifted from a cost repeatedly borne by
 every constrained participant to a **one-time cost borne only by the prover**.
 
-- **L1 — Hyperledger Besu QBFT.** 6 validators (ships A–F), Byzantine-fault-tolerant
+- **Layer 1: Hyperledger Besu QBFT.** 6 validators (ships A–F), Byzantine-fault-tolerant
   finality (quorum 4, tolerates 1 Byzantine ship). The settlement layer.
 - **Real StarkWare Starknet cores.** One genuine `Starknet.sol` messaging core **per
   swarm**, deployed on L1 at bring-up by the
   [madara-bootstrapper](https://github.com/madara-alliance/madara) (`bootstrapper-v2`).
   Not a stub — the real proxied core, initialised with a per-chain config hash.
-- **L2 — two Madara Starknet appchains** (`convoy_alpha`, `convoy_bravo`), v0.9.1.
+- **Layer 2: two Madara Starknet appchains** (`convoy_alpha`, `convoy_bravo`), v0.9.1.
   Each is a `--sequencer` with L1 sync enabled, watching **its own** core, plus 4
   `--full` follower nodes (one per drone) that re-execute its blocks.
 - **`convoy_protocol` (Cairo).** Per-drone `submit_telemetry` + the `safe_area`
@@ -250,7 +243,6 @@ Each of DEVOPS / LAYER1 / LAYER2 / PROOF splits into { poc1, poc2, vendor }.
 | URL | What |
 |---|---|
 | <http://localhost:8000> | Interactive 3D simulator (`bash convoy.sh world`) |
-| <http://localhost:8888> | Dozzle log viewer (grouped by drone) |
 
 ## License
 
